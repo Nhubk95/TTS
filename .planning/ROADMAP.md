@@ -75,3 +75,13 @@ Phases execute in numeric order: 1 → 2 → 3
 | 1. Desktop Shell + Cloud TTS Loop | 0/4 | Not started | - |
 | 2. Playback Controls + Voice Selection | 0/2 | Not started | - |
 | 3. Offline TTS Engine | 0/2 | Not started | - |
+
+### Phase 4: Parallel text chunking for offline TTS speed
+
+**Goal:** [To be planned]
+**Requirements**: TBD
+**Depends on:** Phase 3
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd:plan-phase 4 to break down)
