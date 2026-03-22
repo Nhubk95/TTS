@@ -31,3 +31,17 @@ pub struct SynthesisResponse {
     #[serde(rename = "audioContent")]
     pub audio_content: String,
 }
+
+#[derive(serde::Deserialize, serde::Serialize, Debug)]
+pub struct Voice {
+    #[serde(rename = "languageCodes")]
+    pub language_codes: Vec<String>,
+    pub name: String,
+    #[serde(rename = "ssmlGender")]
+    pub ssml_gender: String,
+}
+
+#[derive(serde::Deserialize, Debug)]
+pub struct VoicesResponse {
+    pub voices: Vec<Voice>,
+}

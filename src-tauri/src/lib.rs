@@ -14,6 +14,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::tts::synthesize,
+            commands::tts::get_voices,
             commands::settings::test_api_key,
         ])
         .run(tauri::generate_context!())

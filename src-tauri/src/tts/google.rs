@@ -83,3 +83,29 @@ pub async fn test_key(client: &reqwest::Client, api_key: &str) -> Result<bool, S
         Err(format!("Unexpected API error ({}): {}", status, body))
     }
 }
+
+pub async fn get_voices(
+    client: &reqwest::Client,
+    api_key: &str,
+) -> Result<Vec<crate::tts::types::Voice>, String> {
+    let url = "https://texttospeech.googleapis.com/v1/voices";
+    let resp = client
+        .get(url)
+        .header("X-Goog-Api-Key", api_key)
+        .send()
+        .await
+        .map_err(|e| format!("Network error: {}", e))?;
+
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        return Err(format!("API error ({}): {}", status, body));
+    }
+
+    let voices_resp: crate::tts::types::VoicesResponse = resp
+        .json()
+        .await
+        .map_err(|e| format!("Parse error: {}", e))?;
+
+    Ok(voices_resp.voices)
+}

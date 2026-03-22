@@ -21,3 +21,11 @@ pub async fn synthesize(
 
     Ok(Response::new(audio_bytes))
 }
+
+#[tauri::command]
+pub async fn get_voices(
+    state: tauri::State<'_, AppState>,
+    api_key: String,
+) -> Result<Vec<crate::tts::types::Voice>, String> {
+    google::get_voices(&state.http_client, &api_key).await
+}

@@ -17,3 +17,13 @@ export async function synthesize(
 export async function testApiKey(apiKey: string): Promise<boolean> {
   return invoke<boolean>("test_api_key", { apiKey });
 }
+
+export interface Voice {
+  languageCodes: string[];
+  name: string;
+  ssmlGender: string;
+}
+
+export async function tauriGetVoices(apiKey: string): Promise<Voice[]> {
+  return invoke<Voice[]>("get_voices", { apiKey });
+}
