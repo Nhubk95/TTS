@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: unknown
-stopped_at: Completed 01-01-PLAN.md
-last_updated: "2026-03-22T08:43:47.914Z"
+stopped_at: Completed 01-02-PLAN.md
+last_updated: "2026-03-22T08:46:57.590Z"
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 4
-  completed_plans: 1
+  completed_plans: 2
 ---
 
 # Project State
@@ -24,7 +24,7 @@ See: .planning/PROJECT.md (updated 2026-03-21)
 ## Current Position
 
 Phase: 01 (desktop-shell-cloud-tts) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 
 ## Performance Metrics
 
@@ -47,6 +47,7 @@ Plan: 2 of 4
 
 *Updated after each plan completion*
 | Phase 01 P01 | 7min | 1 tasks | 20 files |
+| Phase 01 P02 | 1min | 1 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -59,6 +60,7 @@ Recent decisions affecting current work:
 - Research recommends lingua-rs over franc for language detection (better short-text accuracy)
 - Cache-through architecture critical for cloud TTS cost control (v2 feature, but design for it)
 - [Phase 01]: Used tauri-plugin-secure-storage npm package (community) instead of non-existent @tauri-apps/plugin-secure-storage
+- [Phase 01]: Registered commands in lib.rs (not main.rs) to match existing Tauri scaffold pattern using tts_lib::run()
 
 ### Pending Todos
 
@@ -71,6 +73,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-22T08:43:47.912Z
-Stopped at: Completed 01-01-PLAN.md
+Last session: 2026-03-22T08:46:57.587Z
+Stopped at: Completed 01-02-PLAN.md
 Resume file: None

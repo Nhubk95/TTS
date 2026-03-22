@@ -9,7 +9,7 @@ Requirements for MVP release. Validate core TTS loop with dual engine.
 
 ### Core TTS
 
-- [ ] **TTS-01**: User can enter text (word, sentence, or paragraph) and hear it spoken aloud
+- [x] **TTS-01**: User can enter text (word, sentence, or paragraph) and hear it spoken aloud
 - [ ] **TTS-02**: User can select target language from supported list (5-10 languages)
 - [ ] **TTS-03**: User can switch between cloud TTS engine (Google Cloud TTS) and local TTS engine (Piper/sherpa-onnx)
 - [ ] **TTS-04**: Local TTS engine works fully offline without internet connection
@@ -73,7 +73,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| TTS-01 | Phase 1 | Pending |
+| TTS-01 | Phase 1 | Complete |
 | TTS-02 | Phase 1 | Pending |
 | TTS-03 | Phase 3 | Pending |
 | TTS-04 | Phase 3 | Pending |
