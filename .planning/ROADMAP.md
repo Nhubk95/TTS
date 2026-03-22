@@ -31,7 +31,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 **Plans**: 4 plans
 
 Plans:
-- [ ] 01-01-PLAN.md -- Scaffold Tauri 2 + React project with all dependencies and configuration
+- [x] 01-01-PLAN.md -- Scaffold Tauri 2 + React project with all dependencies and configuration
 - [ ] 01-02-PLAN.md -- Implement Rust backend TTS commands (synthesize, test_api_key)
 - [ ] 01-03-PLAN.md -- Build frontend UI components, state management, hooks, and App layout
 - [ ] 01-04-PLAN.md -- Add unit tests and verify full TTS loop end-to-end

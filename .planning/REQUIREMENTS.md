@@ -24,7 +24,7 @@ Requirements for MVP release. Validate core TTS loop with dual engine.
 ### UI
 
 - [ ] **UI-01**: Clean, minimal desktop UI with text input area, language selector, engine selector, voice selector, and playback controls
-- [ ] **UI-02**: App runs as native desktop application (cross-platform: macOS, Windows, Linux)
+- [x] **UI-02**: App runs as native desktop application (cross-platform: macOS, Windows, Linux)
 - [ ] **UI-03**: Unicode text input works correctly for all supported languages (CJK, Arabic, Thai, etc.)
 
 ## v2 Requirements
@@ -82,7 +82,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | PLAY-02 | Phase 2 | Pending |
 | PLAY-03 | Phase 2 | Pending |
 | UI-01 | Phase 1 | Pending |
-| UI-02 | Phase 1 | Pending |
+| UI-02 | Phase 1 | Complete |
 | UI-03 | Phase 1 | Pending |
 
 **Coverage:**
