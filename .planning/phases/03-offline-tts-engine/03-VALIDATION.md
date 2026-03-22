@@ -27,3 +27,12 @@ date: 2026-03-22
 ## 3. Gaps and Mitigation
 - **Gap**: Difficult to unit test the actual ONNX model output in CI without downloading a 100MB model into the GitHub Actions runner.
 - **Mitigation**: CI will run unit tests for the routing and WAV formatting logic. The actual ONNX inference is moved to E2E manual testing or a lightweight dummy model for CI if possible.
+
+## Validation Audit 2026-03-22
+| Metric | Count |
+|--------|-------|
+| Gaps found | 3 |
+| Resolved | 2 |
+| Escalated | 1 |
+
+*Escalated gap logic:* Tauri API internal routing validation postponed to manual UI E2E verification to prevent heavy `tauri::mock` overhead. Rust pure unit tests (`pcm_to_wav_bytes`) and React global state logic tests (`EngineSelector`) successfully resolved.
