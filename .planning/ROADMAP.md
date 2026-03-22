@@ -28,12 +28,13 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. App launches as a native desktop window on macOS (cross-platform builds for Windows/Linux verified in CI or manual test)
   4. User can enter Unicode text in CJK, Arabic, Thai, and other non-Latin scripts and hear correct pronunciation
   5. UI displays a clean, minimal layout with text input area, language selector, and a play button
-**Plans**: 3 plans
+**Plans**: 4 plans
 
 Plans:
-- [ ] 01-01-PLAN.md -- Scaffold Tauri 2 + React project and implement Rust backend TTS commands
-- [ ] 01-02-PLAN.md -- Build frontend UI components, state management, hooks, and App layout
-- [ ] 01-03-PLAN.md -- Add unit tests and verify full TTS loop end-to-end
+- [ ] 01-01-PLAN.md -- Scaffold Tauri 2 + React project with all dependencies and configuration
+- [ ] 01-02-PLAN.md -- Implement Rust backend TTS commands (synthesize, test_api_key)
+- [ ] 01-03-PLAN.md -- Build frontend UI components, state management, hooks, and App layout
+- [ ] 01-04-PLAN.md -- Add unit tests and verify full TTS loop end-to-end
 
 ### Phase 2: Playback Controls + Voice Selection
 **Goal**: Users have full control over how audio is played back, including speed, replay, stop, and which voice speaks
@@ -71,6 +72,6 @@ Phases execute in numeric order: 1 → 2 → 3
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Desktop Shell + Cloud TTS Loop | 0/3 | Not started | - |
+| 1. Desktop Shell + Cloud TTS Loop | 0/4 | Not started | - |
 | 2. Playback Controls + Voice Selection | 0/2 | Not started | - |
 | 3. Offline TTS Engine | 0/2 | Not started | - |
