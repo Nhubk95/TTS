@@ -1,9 +1,9 @@
 ---
 phase: 02
 slug: playback-controls-voice-selection
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: complete
+nyquist_compliant: true
+wave_0_complete: true
 created: 2026-03-22
 ---
 
@@ -38,10 +38,10 @@ created: 2026-03-22
 
 | Task ID | Plan | Wave | Requirement | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|-----------|-------------------|-------------|--------|
-| 02-01-01 | 01 | 1 | TTS-05 | unit | `npm test` | ❌ W0 | ⬜ pending |
-| 02-01-02 | 01 | 1 | PLAY-01 | unit | `npm test` | ❌ W0 | ⬜ pending |
-| 02-01-03 | 01 | 1 | PLAY-02 | unit | `npm test` | ❌ W0 | ⬜ pending |
-| 02-02-01 | 02 | 2 | PLAY-03 | unit | `npm test` | ❌ W0 | ⬜ pending |
+| 02-01-01 | 01 | 1 | TTS-05 | unit | `npm test` | ✅ W0 | ✅ green |
+| 02-01-02 | 01 | 1 | PLAY-01 | unit | `npm test` | ✅ W0 | ✅ green |
+| 02-01-03 | 01 | 1 | PLAY-02 | unit | `npm test` | ✅ W0 | ✅ green |
+| 02-02-01 | 02 | 2 | PLAY-03 | unit | `npm test` | ✅ W0 | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -74,4 +74,4 @@ created: 2026-03-22
 - [x] Feedback latency < 5s
 - [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** true
