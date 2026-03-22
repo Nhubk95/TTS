@@ -17,7 +17,7 @@ function App() {
   return (
     <div className="relative flex h-screen w-screen flex-col bg-white overflow-hidden">
       {/* Settings gear - top right */}
-      <div className="absolute right-4 top-4 z-10">
+      <div className="absolute right-4 top-4 z-20">
         <SettingsGear />
       </div>
 
