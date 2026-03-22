@@ -63,7 +63,7 @@ Plans:
 
 Plans:
 - [x] 03-01-PLAN.md -- Integrate sherpa-onnx Kokoro engine in Rust backend with model bundling
-- [ ] 03-02-PLAN.md -- Wire frontend offline voices, quality warnings, error handling, engine persistence
+- [x] 03-02-PLAN.md -- Wire frontend offline voices, quality warnings, error handling, engine persistence
 
 ## Progress
 
