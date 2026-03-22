@@ -43,7 +43,7 @@ function App() {
           <TextInput />
         </div>
         
-        <div className="flex flex-col sm:flex-row gap-2 justify-start items-center shrink-0">
+        <div className="flex flex-col sm:flex-row gap-2 justify-end items-center shrink-0">
           <PlayButton />
           <SpeedSelector />
         </div>
