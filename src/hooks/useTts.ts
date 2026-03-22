@@ -7,7 +7,10 @@ import { playAudio, stopAudio, hasAudioCached } from "@/lib/audio";
 import { getLanguage } from "@/lib/languages";
 
 export function useTts() {
-  const { text, selectedLanguage, playbackState, hasApiKey, speeds, selectedVoices } = useAppStore();
+  const { text, selectedLanguage, playbackState, hasApiKey } = useAppStore();
+  const speeds = useAppStore((s) => s.speeds);
+  const selectedVoices = useAppStore((s) => s.selectedVoices);
+  const engine = useAppStore((s) => s.engine);
   const setPlaybackState = useAppStore((s) => s.setPlaybackState);
   const setShowApiKeyPrompt = useAppStore((s) => s.setShowApiKeyPrompt);
   const { getApiKey } = useSettings();
@@ -19,7 +22,7 @@ export function useTts() {
       return;
     }
 
-    if (!hasApiKey) {
+    if (engine === "google" && !hasApiKey) {
       setShowApiKeyPrompt(true);
       return;
     }
@@ -38,16 +41,20 @@ export function useTts() {
     setPlaybackState("loading");
 
     try {
-      const apiKey = await getApiKey();
-      if (!apiKey) {
-        setShowApiKeyPrompt(true);
-        setPlaybackState("idle");
-        return;
+      // For offline engine, skip API key retrieval entirely
+      let apiKey = "";
+      if (engine === "google") {
+        apiKey = (await getApiKey()) || "";
+        if (!apiKey) {
+          setShowApiKeyPrompt(true);
+          setPlaybackState("idle");
+          return;
+        }
       }
 
       const currentVoice = selectedVoices[selectedLanguage] || lang.defaultVoice;
       const currentSpeed = speeds[selectedLanguage] || 1.0;
-      const cacheKey = `${text}|${selectedLanguage}|${currentVoice}`;
+      const cacheKey = `${engine}|${text}|${selectedLanguage}|${currentVoice}`;
 
       if (hasAudioCached(cacheKey)) {
         setPlaybackState("playing");
@@ -60,7 +67,8 @@ export function useTts() {
         text,
         lang.googleLanguageCode,
         currentVoice,
-        apiKey
+        apiKey,
+        engine
       );
 
       setPlaybackState("playing");
@@ -70,24 +78,48 @@ export function useTts() {
       setPlaybackState("idle");
       const message = error instanceof Error ? error.message : String(error);
 
-      if (message.includes("Network error") || message.includes("connect")) {
-        toast.error(
-          "Could not connect to the speech service. Check your internet connection and try again."
-        );
-      } else if (
-        message.includes("401") ||
-        message.includes("403") ||
-        message.includes("API key")
-      ) {
-        toast.error(
-          "Your API key was not accepted. Open Settings to verify your key."
-        );
-      } else if (message.includes("429")) {
-        toast.error("Too many requests. Wait a moment and try again.");
+      if (engine === "offline") {
+        // Offline-specific error handling
+        if (
+          message.includes("model could not be loaded") ||
+          message.includes("not initialized")
+        ) {
+          toast.error(
+            "The offline speech model could not be loaded. Try restarting the app."
+          );
+        } else if (
+          message.includes("model not found") ||
+          message.includes("reinstalled")
+        ) {
+          toast.error(
+            "Offline speech model not found. The app may need to be reinstalled."
+          );
+        } else {
+          toast.error(
+            "Offline speech generation failed. Try again or switch to Google Cloud."
+          );
+        }
       } else {
-        toast.error(
-          "Something went wrong generating speech. Try again in a moment."
-        );
+        // Google-specific error handling
+        if (message.includes("Network error") || message.includes("connect")) {
+          toast.error(
+            "Could not connect to the speech service. Check your internet connection and try again."
+          );
+        } else if (
+          message.includes("401") ||
+          message.includes("403") ||
+          message.includes("API key")
+        ) {
+          toast.error(
+            "Your API key was not accepted. Open Settings to verify your key."
+          );
+        } else if (message.includes("429")) {
+          toast.error("Too many requests. Wait a moment and try again.");
+        } else {
+          toast.error(
+            "Something went wrong generating speech. Try again in a moment."
+          );
+        }
       }
     }
   }, [
@@ -97,6 +129,7 @@ export function useTts() {
     hasApiKey,
     speeds,
     selectedVoices,
+    engine,
     getApiKey,
     setPlaybackState,
     setShowApiKeyPrompt,

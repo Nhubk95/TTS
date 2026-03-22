@@ -14,6 +14,7 @@ describe("appStore", () => {
       speeds: {},
       selectedVoices: {},
       cachedVoicesList: [],
+      engine: "google",
     });
   });
 
@@ -86,9 +87,18 @@ describe("appStore", () => {
     expect(useAppStore.getState().cachedVoicesList[0]).toEqual(mockVoice);
   });
 
-  it("setEngine updates the engine", () => {
-    expect(useAppStore.getState().engine).toBe("google"); // Default
+  it("engine defaults to google", () => {
+    expect(useAppStore.getState().engine).toBe("google");
+  });
+
+  it("setEngine switches to offline", () => {
     useAppStore.getState().setEngine("offline");
     expect(useAppStore.getState().engine).toBe("offline");
+  });
+
+  it("setEngine switches back to google", () => {
+    useAppStore.getState().setEngine("offline");
+    useAppStore.getState().setEngine("google");
+    expect(useAppStore.getState().engine).toBe("google");
   });
 });
