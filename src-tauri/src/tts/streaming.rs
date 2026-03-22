@@ -189,10 +189,17 @@ pub async fn synthesize_streaming_audio(
 
         let sample_rate = engine.sample_rate() as u32;
 
-        let mut prev_len: usize = 0;
-        let mut chunk_index: u32 = 0;
+        // Shared state between callback and post-loop flush
+        let shared_state = Arc::new(Mutex::new((
+            Vec::<f32>::new(),  // accumulated_samples
+            0u32,               // chunk_index
+            0usize,             // prev_len
+        )));
+
         let channel_clone = channel.clone();
         let abort_clone = abort_flag.clone();
+        let state_clone = Arc::clone(&shared_state);
+        let silence_map_clone = silence_map.clone();
 
         let gen_config = GenerationConfig {
             sid,
@@ -206,45 +213,74 @@ pub async fn synthesize_streaming_audio(
             Some(move |samples: &[f32], progress: f32| -> bool {
                 // Check abort flag
                 if abort_clone.load(Ordering::Relaxed) {
-                    return false; // Abort generation
+                    return false;
                 }
 
-                // Extract only new samples (callback gives cumulative samples within a sentence,
-                // but resets the buffer between sentences)
-                let new_samples = if samples.len() < prev_len {
-                    // Buffer reset — new sentence started, use entire buffer
-                    prev_len = 0;
-                    samples
-                } else {
-                    &samples[prev_len..]
-                };
-                prev_len = samples.len();
+                let mut state = state_clone.lock().unwrap();
+                let (ref mut accumulated, ref mut chunk_idx, ref mut prev_len) = *state;
 
-                if !new_samples.is_empty() {
-                    if let Ok(wav) = pcm_to_wav_bytes(new_samples, sample_rate) {
-                        let b64 = base64::engine::general_purpose::STANDARD.encode(&wav);
-                        let silence_ms = silence_map
-                            .get(chunk_index as usize)
-                            .copied()
-                            .unwrap_or(300);
+                if samples.len() < *prev_len {
+                    // Buffer reset — sentence boundary detected.
+                    // Flush accumulated samples as a complete sentence chunk.
+                    if !accumulated.is_empty() {
+                        if let Ok(wav) = pcm_to_wav_bytes(accumulated, sample_rate) {
+                            let b64 = base64::engine::general_purpose::STANDARD.encode(&wav);
+                            let silence_ms = silence_map
+                                .get(*chunk_idx as usize)
+                                .copied()
+                                .unwrap_or(300);
 
-                        let _ = channel_clone.send(ChunkEvent::Audio {
-                            audio_base64: b64,
-                            chunk_index,
-                            progress,
-                            silence_ms,
-                        });
-                        chunk_index += 1;
+                            let _ = channel_clone.send(ChunkEvent::Audio {
+                                audio_base64: b64,
+                                chunk_index: *chunk_idx,
+                                progress,
+                                silence_ms,
+                            });
+                            *chunk_idx += 1;
+                        }
+                        accumulated.clear();
                     }
+                    // Start accumulating new sentence
+                    accumulated.extend_from_slice(samples);
+                    *prev_len = samples.len();
+                } else {
+                    // Within same sentence — accumulate new samples only
+                    let new_samples = &samples[*prev_len..];
+                    accumulated.extend_from_slice(new_samples);
+                    *prev_len = samples.len();
                 }
-                true // continue generating
+                true
             }),
         );
 
-        // Send finished event (even if aborted — frontend needs to know)
-        let _ = channel.send(ChunkEvent::Finished {
-            total_chunks: chunk_index,
-        });
+        // Flush final accumulated sentence (last sentence has no buffer reset after it)
+        {
+            let mut state = shared_state.lock().unwrap();
+            let (ref accumulated, ref mut chunk_idx, _) = *state;
+
+            if !accumulated.is_empty() {
+                if let Ok(wav) = pcm_to_wav_bytes(accumulated, sample_rate) {
+                    let b64 = base64::engine::general_purpose::STANDARD.encode(&wav);
+                    let silence_ms = silence_map_clone
+                        .get(*chunk_idx as usize)
+                        .copied()
+                        .unwrap_or(300);
+
+                    let _ = channel.send(ChunkEvent::Audio {
+                        audio_base64: b64,
+                        chunk_index: *chunk_idx,
+                        progress: 1.0,
+                        silence_ms,
+                    });
+                    *chunk_idx += 1;
+                }
+            }
+
+            // Send finished event
+            let _ = channel.send(ChunkEvent::Finished {
+                total_chunks: *chunk_idx,
+            });
+        }
 
         Ok(())
     })
