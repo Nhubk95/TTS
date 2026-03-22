@@ -20,8 +20,8 @@ function App() {
       </div>
 
       {/* Content column */}
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 p-4 pt-14">
-        <div className="flex flex-col sm:flex-row gap-2 justify-between shrink-0">
+      <div className="flex w-full flex-1 flex-col gap-4 p-6 pt-16">
+        <div className="flex flex-col sm:flex-row gap-2 justify-start shrink-0">
           <LanguageSelector />
           <VoiceSelector />
         </div>
@@ -30,7 +30,7 @@ function App() {
           <TextInput />
         </div>
         
-        <div className="flex flex-col sm:flex-row gap-2 justify-end items-center shrink-0">
+        <div className="flex flex-col sm:flex-row gap-2 justify-start items-center shrink-0">
           <SpeedSelector />
           <PlayButton />
         </div>
