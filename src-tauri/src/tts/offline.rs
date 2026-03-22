@@ -9,6 +9,8 @@ use sherpa_onnx::{
     OfflineTtsModelConfig,
 };
 
+use super::normalize::normalize_numbers;
+
 pub struct TtsEngineState {
     pub engine: Arc<Mutex<Option<OfflineTts>>>,
 }
@@ -134,6 +136,9 @@ pub async fn generate_offline_audio(
     // Clone the Arc so we can move it into the blocking task
     let engine_arc = Arc::clone(&state.engine);
 
+    // Normalize numbers to words before synthesis
+    let normalized_text = normalize_numbers(&text);
+
     let result = spawn_blocking(move || {
         let guard = engine_arc
             .lock()
@@ -150,7 +155,7 @@ pub async fn generate_offline_audio(
         };
 
         let audio = engine
-            .generate_with_config(&text, &gen_config, None::<fn(&[f32], f32) -> bool>)
+            .generate_with_config(&normalized_text, &gen_config, None::<fn(&[f32], f32) -> bool>)
             .ok_or_else(|| {
                 "Offline speech generation failed. Try again or switch to Google Cloud.".to_string()
             })?;

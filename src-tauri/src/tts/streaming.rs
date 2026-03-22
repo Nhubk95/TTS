@@ -7,6 +7,7 @@ use tauri::ipc::Channel;
 use tokio::task::spawn_blocking;
 
 use super::offline::pcm_to_wav_bytes;
+use super::normalize::normalize_numbers;
 
 /// Events sent to the frontend via Tauri Channel during streaming synthesis.
 #[derive(Clone, Serialize)]
@@ -34,7 +35,7 @@ pub struct PlaybackAbortState {
 }
 
 /// A sentence chunk with text and its trailing punctuation silence duration.
-struct SentenceChunk {
+pub(crate) struct SentenceChunk {
     text: String,
     silence_ms: u32,
 }
@@ -92,11 +93,6 @@ pub fn split_into_sentences(text: &str) -> Vec<SentenceChunk> {
 }
 
 /// Streaming synthesis: splits text into sentences and generates audio per-sentence.
-///
-/// Instead of relying on sherpa-onnx's progress callback (which has unreliable
-/// buffer behavior), we split the text ourselves and call generate_with_config
-/// for each sentence individually. Each complete sentence is sent to the frontend
-/// as a separate chunk for immediate playback.
 pub async fn synthesize_streaming_audio(
     text: String,
     voice: String,
@@ -106,8 +102,11 @@ pub async fn synthesize_streaming_audio(
 ) -> Result<(), String> {
     let sid: i32 = voice.parse().unwrap_or(0);
 
+    // Normalize numbers to words before splitting
+    let normalized = normalize_numbers(&text);
+
     // Split text into sentences at punctuation marks
-    let sentences = split_into_sentences(&text);
+    let sentences = split_into_sentences(&normalized);
     let total_sentences = sentences.len() as u32;
 
     spawn_blocking(move || {
