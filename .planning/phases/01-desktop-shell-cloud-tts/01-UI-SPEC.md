@@ -50,9 +50,11 @@ Exceptions: none
 | Role | Size | Weight | Line Height | Usage |
 |------|------|--------|-------------|-------|
 | Body | 16px | 400 (regular) | 1.5 | Textarea text, settings form labels, toast messages |
-| Label | 14px | 500 (medium) | 1.4 | Language selector label, settings field labels, helper text |
+| Label | 14px | 400 (regular) | 1.4 | Language selector label, settings field labels, helper text |
 | Heading | 20px | 600 (semibold) | 1.2 | Settings dialog title, first-launch prompt heading |
 | Display | 28px | 600 (semibold) | 1.2 | Not used in Phase 1 (reserved for future) |
+
+**Weights used:** 2 total — 400 (regular) for body and label text, 600 (semibold) for headings and display.
 
 **Note:** Textarea input text renders at 16px to prevent iOS zoom on focus (relevant for future mobile considerations) and to ensure CJK/Arabic/Thai characters are legible at comfortable size.
 
@@ -69,6 +71,8 @@ Exceptions: none
 
 Accent reserved for: Play button fill, Stop button fill, gear icon active state. No other elements use accent in Phase 1.
 
+**Primary focal point:** The Play button is the sole accent-colored element on the main screen, serving as the dominant visual anchor that draws the user's eye to the primary action.
+
 **Light theme only** (D-06). No dark mode tokens needed.
 
 ---
@@ -83,7 +87,7 @@ Accent reserved for: Play button fill, Stop button fill, gear icon active state.
 | TextInput | Textarea | `value: string`, `onChange`, `onCompositionStart/End` | Full-width textarea, 6 rows default height, resizable vertically. Supports IME composition for Japanese input. Placeholder: "Type or paste text here..." |
 | PlayButton | Button | `state: 'idle' \| 'loading' \| 'playing'` | Below textarea. Width: 120px. States: idle shows "Play" with play icon, loading shows spinner with "Loading...", playing shows "Stop" with stop icon. |
 | SettingsGear | Button (icon variant) | `onClick: openSettings` | Top-right corner of main layout. 40x40px touch target. Lucide `Settings` icon at 20px. |
-| SettingsDialog | Dialog | `open: boolean`, `onOpenChange` | Modal overlay. Contains: API key input (password type), Test button, Save button, status message. |
+| SettingsDialog | Dialog | `open: boolean`, `onOpenChange` | Modal overlay. Contains: API key input (password type), Test button, Save Key button, status message. |
 | ApiKeyPrompt | Dialog | `open: boolean` | Triggered on first Play press when no API key exists (D-21). Directs user to Settings. |
 | Toaster | Sonner Toaster | `position="top-right"`, `richColors`, `closeButton` | Global toast container. Auto-dismiss after 5000ms (D-23). |
 
@@ -92,9 +96,9 @@ Accent reserved for: Play button fill, Stop button fill, gear icon active state.
 | Element | Position | Details |
 |---------|----------|---------|
 | Dialog title | Top | "Settings" at heading size (20px/600) |
-| API Key section label | Below title | "Google Cloud TTS API Key" at label size (14px/500) |
+| API Key section label | Below title | "Google Cloud TTS API Key" at label size (14px/400) |
 | API key input | Below label | `type="password"`, full-width, monospace font for key display |
-| Button row | Below input | "Test" button (secondary variant, left), "Save" button (primary variant, right). 8px gap between buttons. |
+| Button row | Below input | "Test" button (secondary variant, left), "Save Key" button (primary variant, right). 8px gap between buttons. |
 | Status message | Below buttons | Shows test result: green check + "Key verified" or red x + "Invalid key — check and try again". 14px, 8px top margin. |
 
 ---
@@ -199,7 +203,8 @@ Accent reserved for: Play button fill, Stop button fill, gear icon active state.
 | First-launch prompt CTA | "Open Settings" |
 | Settings: test success | "Key verified" (with green check icon) |
 | Settings: test failure | "Invalid key — check and try again" (with red x icon) |
-| Settings: save success toast | "Settings saved" |
+| Settings: save CTA | "Save Key" |
+| Settings: save success toast | "API key saved" |
 | Settings: key deleted toast | "API key removed" |
 
 ### Destructive Actions
