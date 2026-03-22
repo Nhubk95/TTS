@@ -1,0 +1,35 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-03-22T14:21:55.553Z",
+  "phase": "04",
+  "phase_name": "parallel-text-chunking-for-offline-tts-speed",
+  "phase_dir": ".planning/phases/04-parallel-text-chunking-for-offline-tts-speed",
+  "plan": null,
+  "task": null,
+  "total_tasks": 0,
+  "status": "paused",
+  "completed_tasks": [],
+  "remaining_tasks": [
+    {"id": 1, "name": "Complete discuss-phase for Phase 4", "status": "in_progress", "progress": "Gray areas identified and presented to user, awaiting selection of which areas to discuss"}
+  ],
+  "blockers": [],
+  "human_actions_pending": [
+    {"action": "Select which gray areas to discuss for Phase 4", "context": "4 gray areas were presented: text splitting strategy, audio stitching, concurrency model, progress/streaming feedback. User needs to choose which to discuss.", "blocking": true}
+  ],
+  "decisions": [],
+  "uncommitted_files": [
+    ".planning/ROADMAP.md",
+    ".planning/STATE.md",
+    "src-tauri/src/commands/tts.rs",
+    "src-tauri/src/tts/mod.rs",
+    "src/components/SettingsDialog.tsx",
+    "src/components/ui/sonner.tsx",
+    "src/lib/tauri.ts",
+    "src/main.tsx",
+    ".planning/phases/03-offline-tts-engine/03-VERIFICATION.md",
+    "src/components/ApiKeyPrompt.tsx",
+    "src/components/PlayButton.tsx"
+  ],
+  "next_action": "Resume /gsd-discuss-phase 4 — user selects gray areas to discuss, then complete context capture",
+  "context_notes": "Phase 4 discuss-phase was started. All prior context loaded (Phases 1-3). Codebase scouted — key file is src-tauri/src/tts/offline.rs which uses Arc<Mutex<Option<OfflineTts>>> with max_num_sentences: 1. Four gray areas were identified and presented: (1) text splitting strategy, (2) audio stitching, (3) concurrency model, (4) progress/streaming feedback. Waiting for user to select which areas to discuss before capturing CONTEXT.md."
+}
