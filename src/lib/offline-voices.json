@@ -1,0 +1,27 @@
+{
+  "model": "kokoro-multi-lang-v1_0",
+  "sampleRate": 24000,
+  "voices": {
+    "en": [
+      { "id": 0, "name": "Alloy", "gender": "Female", "accent": "American" },
+      { "id": 3, "name": "Heart", "gender": "Female", "accent": "American" },
+      { "id": 5, "name": "Kore", "gender": "Female", "accent": "American" },
+      { "id": 7, "name": "Nova", "gender": "Female", "accent": "American" },
+      { "id": 11, "name": "Adam", "gender": "Male", "accent": "American" },
+      { "id": 13, "name": "Eric", "gender": "Male", "accent": "American" },
+      { "id": 16, "name": "Michael", "gender": "Male", "accent": "American" },
+      { "id": 20, "name": "Alice", "gender": "Female", "accent": "British" },
+      { "id": 21, "name": "Emma", "gender": "Female", "accent": "British" },
+      { "id": 23, "name": "Lily", "gender": "Female", "accent": "British" },
+      { "id": 24, "name": "Daniel", "gender": "Male", "accent": "British" },
+      { "id": 26, "name": "George", "gender": "Male", "accent": "British" }
+    ],
+    "ja": [
+      { "id": 37, "name": "Alpha", "gender": "Female" },
+      { "id": 38, "name": "Gongitsune", "gender": "Female" },
+      { "id": 39, "name": "Nezumi", "gender": "Female" },
+      { "id": 40, "name": "Tebukuro", "gender": "Female" },
+      { "id": 41, "name": "Kumo", "gender": "Male" }
+    ]
+  }
+}

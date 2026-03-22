@@ -15,10 +15,11 @@ interface AppState {
   speeds: Record<string, number>;
   selectedVoices: Record<string, string>;
   cachedVoicesList: Voice[];
+  engine: "google" | "offline";
 
   setText: (text: string) => void;
   setSelectedLanguage: (lang: string) => void;
-  setPlaybackState: (state: PlaybackState) => void;
+  setPlaybackState: (state: "idle" | "playing" | "loading") => void;
   setHasApiKey: (has: boolean) => void;
   setShowSettings: (show: boolean) => void;
   setShowApiKeyPrompt: (show: boolean) => void;
@@ -26,13 +27,14 @@ interface AppState {
   setSpeedForLanguage: (lang: string, speed: number) => void;
   setSelectedVoiceForLanguage: (lang: string, voiceName: string) => void;
   setCachedVoicesList: (voices: Voice[]) => void;
+  setEngine: (engine: "google" | "offline") => void;
 }
 
 export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
       text: "",
-      selectedLanguage: "en",
+      selectedLanguage: "en-US",
       playbackState: "idle",
       hasApiKey: false,
       showSettings: false,
@@ -41,17 +43,19 @@ export const useAppStore = create<AppState>()(
       speeds: {},
       selectedVoices: {},
       cachedVoicesList: [],
+      engine: "google",
 
       setText: (text) => set({ text }),
       setSelectedLanguage: (selectedLanguage) => set({ selectedLanguage }),
       setPlaybackState: (playbackState) => set({ playbackState }),
       setHasApiKey: (hasApiKey) => set({ hasApiKey }),
       setShowSettings: (show) => set({ showSettings: show }),
-      setShowApiKeyPrompt: (show) => set({ showApiKeyPrompt: show }),
+      setShowApiKeyPrompt: (showApiKeyPrompt) => set({ showApiKeyPrompt }),
 
       setSpeedForLanguage: (lang, speed) => set((state) => ({ speeds: { ...state.speeds, [lang]: speed } })),
       setSelectedVoiceForLanguage: (lang, voiceName) => set((state) => ({ selectedVoices: { ...state.selectedVoices, [lang]: voiceName } })),
       setCachedVoicesList: (voices) => set({ cachedVoicesList: voices }),
+      setEngine: (engine) => set({ engine }),
     }),
     {
       name: "tts-app-storage",
@@ -60,6 +64,7 @@ export const useAppStore = create<AppState>()(
         speeds: state.speeds,
         selectedVoices: state.selectedVoices,
         cachedVoicesList: state.cachedVoicesList,
+        engine: state.engine,
       }),
     }
   )
