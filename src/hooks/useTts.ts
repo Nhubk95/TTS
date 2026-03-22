@@ -1,10 +1,16 @@
 import { useCallback } from "react";
 import { toast } from "sonner";
+import { Channel } from "@tauri-apps/api/core";
 import { useAppStore } from "@/stores/appStore";
 import { useSettings } from "./useSettings";
-import { synthesize } from "@/lib/tauri";
+import { synthesize, synthesizeStreaming, stopSynthesis } from "@/lib/tauri";
+import type { ChunkEvent } from "@/lib/tauri";
 import { playAudio, stopAudio, hasAudioCached } from "@/lib/audio";
+import { AudioStreamQueue } from "@/lib/audioQueue";
 import { getLanguage } from "@/lib/languages";
+
+// Track the active stream queue for stop support
+let activeStreamQueue: AudioStreamQueue | null = null;
 
 export function useTts() {
   const { text, selectedLanguage, playbackState, hasApiKey } = useAppStore();
@@ -17,7 +23,13 @@ export function useTts() {
 
   const handlePlay = useCallback(async () => {
     if (playbackState === "playing") {
+      // Stop both streaming and non-streaming playback
       stopAudio();
+      if (activeStreamQueue) {
+        activeStreamQueue.stop();
+        activeStreamQueue = null;
+      }
+      await stopSynthesis().catch(() => {});
       setPlaybackState("idle");
       return;
     }
@@ -63,6 +75,54 @@ export function useTts() {
         return;
       }
 
+      // Streaming path for long offline text (per D-03: threshold 100 chars)
+      if (engine === "offline" && text.trim().length >= 100) {
+        const queue = new AudioStreamQueue(currentSpeed);
+        activeStreamQueue = queue;
+        await queue.resume();
+
+        setPlaybackState("playing");
+
+        const onChunk = new Channel<ChunkEvent>();
+        onChunk.onmessage = async (msg: ChunkEvent) => {
+          if (queue.isStopped()) return;
+
+          if (msg.event === "audio") {
+            await queue.scheduleChunk(
+              msg.data.audioBase64,
+              msg.data.silenceMs
+            );
+          } else if (msg.event === "finished") {
+            queue.markSynthesisDone();
+          } else if (msg.event === "error") {
+            queue.stop();
+            activeStreamQueue = null;
+            setPlaybackState("idle");
+            toast.error(msg.data.message);
+          }
+        };
+
+        queue.setOnFinished(() => {
+          activeStreamQueue = null;
+          setPlaybackState("idle");
+        });
+
+        try {
+          await synthesizeStreaming(text, currentVoice, onChunk);
+        } catch (error) {
+          if (!queue.isStopped()) {
+            queue.stop();
+            activeStreamQueue = null;
+            setPlaybackState("idle");
+            toast.error(
+              "Offline speech generation failed. Try again or switch to Google Cloud."
+            );
+          }
+        }
+        return; // Skip the non-streaming path below
+      }
+
+      // Non-streaming path: short offline text or Google Cloud
       const audioBytes = await synthesize(
         text,
         lang.googleLanguageCode,
@@ -137,3 +197,4 @@ export function useTts() {
 
   return { handlePlay, playbackState };
 }
+
