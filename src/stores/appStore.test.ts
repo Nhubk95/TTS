@@ -85,4 +85,10 @@ describe("appStore", () => {
     expect(useAppStore.getState().cachedVoicesList).toHaveLength(1);
     expect(useAppStore.getState().cachedVoicesList[0]).toEqual(mockVoice);
   });
+
+  it("setEngine updates the engine", () => {
+    expect(useAppStore.getState().engine).toBe("google"); // Default
+    useAppStore.getState().setEngine("offline");
+    expect(useAppStore.getState().engine).toBe("offline");
+  });
 });
