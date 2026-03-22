@@ -31,7 +31,41 @@ fn get_model_dir(app: &AppHandle) -> Result<PathBuf, String> {
         .path()
         .resource_dir()
         .map_err(|e| format!("Failed to resolve resource directory: {}", e))?;
-    Ok(resource_dir.join("models").join("kokoro-multi-lang-v1_0"))
+
+    eprintln!("Resource dir: {}", resource_dir.display());
+
+    // In production builds, Tauri bundles resources relative to the resource dir.
+    // On Windows NSIS/MSI installs, the resource dir is typically next to the exe.
+    let model_dir = resource_dir.join("models").join("kokoro-multi-lang-v1_0");
+
+    if model_dir.exists() {
+        eprintln!("Model dir found at: {}", model_dir.display());
+        return Ok(model_dir);
+    }
+
+    // Fallback: check if models are directly in resource_dir (flat bundle)
+    let flat_model_dir = resource_dir.join("kokoro-multi-lang-v1_0");
+    if flat_model_dir.exists() {
+        eprintln!("Model dir found (flat) at: {}", flat_model_dir.display());
+        return Ok(flat_model_dir);
+    }
+
+    // Fallback: check next to the executable
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(exe_dir) = exe_path.parent() {
+            let exe_model_dir = exe_dir.join("models").join("kokoro-multi-lang-v1_0");
+            if exe_model_dir.exists() {
+                eprintln!("Model dir found (exe-relative) at: {}", exe_model_dir.display());
+                return Ok(exe_model_dir);
+            }
+        }
+    }
+
+    Err(format!(
+        "Model directory not found. Searched:\n  - {}\n  - {}\nPlease reinstall the application.",
+        model_dir.display(),
+        flat_model_dir.display()
+    ))
 }
 
 /// Initialize the sherpa-onnx Kokoro TTS engine.

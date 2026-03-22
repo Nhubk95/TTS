@@ -51,6 +51,18 @@ jobs:
             Get-ChildItem $modelDir | Select-Object Name
           }
 
+      - name: Verify model files
+        shell: pwsh
+        run: |
+          Write-Host "=== Model directory contents ==="
+          Get-ChildItem -Recurse "src-tauri/models/kokoro-multi-lang-v1_0" |
+            Select-Object FullName, Length |
+            Format-Table -AutoSize |
+            Out-String -Width 200 |
+            Select-Object -First 50
+          Write-Host "=== Total files ==="
+          (Get-ChildItem -Recurse "src-tauri/models/kokoro-multi-lang-v1_0" -File).Count
+
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@v0
         env:
