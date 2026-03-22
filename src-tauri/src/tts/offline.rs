@@ -1,27 +1,108 @@
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager};
 use std::path::PathBuf;
 use hound::{WavSpec, WavWriter, SampleFormat};
 use std::io::Cursor;
 use tokio::task::spawn_blocking;
+use sherpa_onnx::{
+    GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsKokoroModelConfig,
+    OfflineTtsModelConfig,
+};
 
 pub struct TtsEngineState {
-    // Note: Holds the actual SherpaOnnx/Kokoro instance in a real application.
-    // For this boilerplate MVP, we verify it is initialized correctly.
-    pub engine_initialized: Mutex<bool>,
+    pub engine: Arc<Mutex<Option<OfflineTts>>>,
 }
 
 impl TtsEngineState {
-    pub fn new() -> Self {
+    /// Create an uninitialized state (engine = None).
+    /// The app can start even if model files are missing.
+    pub fn uninitialized() -> Self {
         Self {
-            engine_initialized: Mutex::new(true),
+            engine: Arc::new(Mutex::new(None)),
         }
     }
 }
 
-pub fn get_model_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let resource_dir = app.path().resource_dir().map_err(|e| e.to_string())?;
-    Ok(resource_dir.join("models").join("model.onnx"))
+/// Resolve the Kokoro model directory from Tauri's resource path.
+fn get_model_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let resource_dir = app
+        .path()
+        .resource_dir()
+        .map_err(|e| format!("Failed to resolve resource directory: {}", e))?;
+    Ok(resource_dir.join("models").join("kokoro-multi-lang-v1_0"))
+}
+
+/// Initialize the sherpa-onnx Kokoro TTS engine.
+///
+/// Loads model files from the bundled resource directory. Call once during
+/// app startup via the Tauri `setup` hook.
+pub fn init_engine(app: &AppHandle) -> Result<TtsEngineState, String> {
+    let model_dir = get_model_dir(app)?;
+
+    // Verify the critical model file exists before attempting to load
+    let model_path = model_dir.join("model.onnx");
+    if !model_path.exists() {
+        return Err(format!(
+            "Offline speech model not found at {}. The app may need to be reinstalled.",
+            model_path.display()
+        ));
+    }
+
+    eprintln!("Initializing offline TTS engine from: {}", model_dir.display());
+
+    // Collect .fst files for rule_fsts (date/number/phone normalization)
+    let fst_files: Vec<String> = ["date-zh.fst", "number-zh.fst", "phone-zh.fst"]
+        .iter()
+        .map(|f| model_dir.join(f))
+        .filter(|p| p.exists())
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    let rule_fsts = if fst_files.is_empty() {
+        None
+    } else {
+        Some(fst_files.join(","))
+    };
+
+    let config = OfflineTtsConfig {
+        model: OfflineTtsModelConfig {
+            kokoro: OfflineTtsKokoroModelConfig {
+                model: Some(model_dir.join("model.onnx").to_string_lossy().into_owned()),
+                voices: Some(model_dir.join("voices.bin").to_string_lossy().into_owned()),
+                tokens: Some(model_dir.join("tokens.txt").to_string_lossy().into_owned()),
+                data_dir: Some(
+                    model_dir
+                        .join("espeak-ng-data")
+                        .to_string_lossy()
+                        .into_owned(),
+                ),
+                lexicon: Some(format!(
+                    "{},{}",
+                    model_dir.join("lexicon-us-en.txt").to_string_lossy(),
+                    model_dir.join("lexicon-zh.txt").to_string_lossy(),
+                )),
+                ..Default::default()
+            },
+            num_threads: 2,
+            ..Default::default()
+        },
+        rule_fsts,
+        max_num_sentences: 1,
+        ..Default::default()
+    };
+
+    let engine = OfflineTts::create(&config).ok_or_else(|| {
+        "Failed to create offline TTS engine. Model files may be corrupted.".to_string()
+    })?;
+
+    eprintln!(
+        "Offline TTS engine initialized: sample_rate={}, speakers={}",
+        engine.sample_rate(),
+        engine.num_speakers()
+    );
+
+    Ok(TtsEngineState {
+        engine: Arc::new(Mutex::new(Some(engine))),
+    })
 }
 
 pub fn pcm_to_wav_bytes(samples: &[f32], sample_rate: u32) -> Result<Vec<u8>, String> {
@@ -31,7 +112,7 @@ pub fn pcm_to_wav_bytes(samples: &[f32], sample_rate: u32) -> Result<Vec<u8>, St
         bits_per_sample: 32,
         sample_format: SampleFormat::Float,
     };
-    
+
     let mut cursor = Cursor::new(Vec::new());
     {
         let mut writer = WavWriter::new(&mut cursor, spec).map_err(|e| e.to_string())?;
@@ -43,32 +124,49 @@ pub fn pcm_to_wav_bytes(samples: &[f32], sample_rate: u32) -> Result<Vec<u8>, St
 }
 
 pub async fn generate_offline_audio(
-    _text: String,
-    _voice: String,
+    text: String,
+    voice: String,
     state: tauri::State<'_, TtsEngineState>,
 ) -> Result<Vec<u8>, String> {
-    let is_init = *state.engine_initialized.lock().unwrap();
-    if !is_init {
-        return Err("Offline engine not initialized".into());
-    }
+    // Parse speaker ID from voice name (frontend sends "37" for jf_alpha, etc.)
+    let sid: i32 = voice.parse().unwrap_or(0);
 
-    let sample_rate = 24000;
-    
-    // Offload CPU bound inference inference
-    let raw_pcm = spawn_blocking(move || {
-        let duration_secs = 1.0;
-        let mut samples = Vec::new();
-        let num_samples = (sample_rate as f32 * duration_secs) as usize;
-        for i in 0..num_samples {
-            // Generate a simple 440Hz sine wave to verify offline playback logic
-            let t = i as f32 / sample_rate as f32;
-            let sample = (t * 440.0 * 2.0 * std::f32::consts::PI).sin() * 0.5;
-            samples.push(sample);
+    // Clone the Arc so we can move it into the blocking task
+    let engine_arc = Arc::clone(&state.engine);
+
+    let result = spawn_blocking(move || {
+        let guard = engine_arc
+            .lock()
+            .map_err(|_| "Engine lock poisoned".to_string())?;
+
+        let engine = guard.as_ref().ok_or_else(|| {
+            "The offline speech model could not be loaded. Try restarting the app.".to_string()
+        })?;
+
+        let gen_config = GenerationConfig {
+            sid,
+            speed: 1.0,
+            ..Default::default()
+        };
+
+        let audio = engine
+            .generate_with_config(&text, &gen_config, None::<fn(&[f32], f32) -> bool>)
+            .ok_or_else(|| {
+                "Offline speech generation failed. Try again or switch to Google Cloud.".to_string()
+            })?;
+
+        let samples = audio.samples();
+        if samples.is_empty() {
+            return Err("Offline engine produced no audio samples.".to_string());
         }
-        samples
-    }).await.map_err(|e| format!("Task failed: {}", e))?;
 
-    pcm_to_wav_bytes(&raw_pcm, sample_rate)
+        let sample_rate = audio.sample_rate() as u32;
+        pcm_to_wav_bytes(samples, sample_rate)
+    })
+    .await
+    .map_err(|e| format!("Offline TTS task failed: {}", e))??;
+
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -80,7 +178,7 @@ mod tests {
         let samples = vec![0.0, 0.5, -0.5, 0.0];
         let sample_rate = 24000;
         let wav_data = pcm_to_wav_bytes(&samples, sample_rate).expect("failed to convert to wav");
-        
+
         // Check if output has WAV RIFF header
         assert!(wav_data.len() > 44); // 44 bytes minimum for wav header
         assert_eq!(&wav_data[0..4], b"RIFF");
