@@ -59,11 +59,11 @@ Plans:
   1. User can switch between cloud TTS and local TTS engine via a visible engine selector in the UI
   2. With local engine selected, user can synthesize and hear speech with no internet connection
   3. Audio quality from local engine is acceptable for supported languages (clear, intelligible pronunciation)
-**Plans**: TBD
+**Plans**: 2 plans
 
 Plans:
-- [ ] 03-01: TBD
-- [ ] 03-02: TBD
+- [ ] 03-01-PLAN.md -- Integrate sherpa-onnx Kokoro engine in Rust backend with model bundling
+- [ ] 03-02-PLAN.md -- Wire frontend offline voices, quality warnings, error handling, engine persistence
 
 ## Progress
 
