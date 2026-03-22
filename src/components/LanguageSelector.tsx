@@ -1,12 +1,19 @@
 import { useAppStore } from "@/stores/appStore";
-import { LANGUAGES } from "@/lib/languages";
+import { LANGUAGES, getLanguage } from "@/lib/languages";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
 } from "@/components/ui/select";
+
+function getDisplayName(code: string): string {
+  const lang = getLanguage(code);
+  if (!lang) return code;
+  return lang.nativeName === lang.displayName
+    ? lang.displayName
+    : `${lang.nativeName} (${lang.displayName})`;
+}
 
 export function LanguageSelector() {
   const selectedLanguage = useAppStore((s) => s.selectedLanguage);
@@ -18,14 +25,12 @@ export function LanguageSelector() {
       onValueChange={(value) => { if (value) setSelectedLanguage(value); }}
     >
       <SelectTrigger className="w-full" aria-label="Select language">
-        <SelectValue />
+        <span className="flex flex-1 text-left">{getDisplayName(selectedLanguage)}</span>
       </SelectTrigger>
       <SelectContent>
         {LANGUAGES.map((lang) => (
           <SelectItem key={lang.code} value={lang.code}>
-            {lang.nativeName === lang.displayName
-              ? lang.displayName
-              : `${lang.nativeName} (${lang.displayName})`}
+            {getDisplayName(lang.code)}
           </SelectItem>
         ))}
       </SelectContent>
