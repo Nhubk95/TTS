@@ -46,7 +46,7 @@ export function VoiceSelector() {
   useEffect(() => {
     if (isOffline && offlineVoices.length > 0) {
       const currentSelection = selectedVoices[selectedLanguage];
-      const isValidOfflineVoice = offlineVoices.some((v) => String(v.id) === currentSelection);
+      const isValidOfflineVoice = currentSelection != null && offlineVoices.some((v) => String(v.id) === currentSelection);
       if (!currentSelection || !isValidOfflineVoice) {
         setSelectedVoiceForLanguage(selectedLanguage, String(offlineVoices[0].id));
       }
@@ -55,14 +55,21 @@ export function VoiceSelector() {
 
   // Auto-select first Google voice when switching to Google engine
   useEffect(() => {
-    if (!isOffline && googleVoices.length > 0 && !selectedVoices[selectedLanguage]) {
-      setSelectedVoiceForLanguage(selectedLanguage, googleVoices[0].name);
+    if (!isOffline && googleVoices.length > 0) {
+      const currentSelection = selectedVoices[selectedLanguage];
+      const isValidGoogleVoice = currentSelection != null && googleVoices.some((v) => v.name === currentSelection);
+      if (!currentSelection || !isValidGoogleVoice) {
+        setSelectedVoiceForLanguage(selectedLanguage, googleVoices[0].name);
+      }
     }
   }, [isOffline, googleVoices, selectedLanguage, setSelectedVoiceForLanguage, selectedVoices]);
 
   if (isOffline) {
     // Offline voice selector
-    const currentVoice = selectedVoices[selectedLanguage] || (offlineVoices.length > 0 ? String(offlineVoices[0].id) : "");
+    let currentVoice = selectedVoices[selectedLanguage] || (offlineVoices.length > 0 ? String(offlineVoices[0].id) : "");
+    if (currentVoice && !offlineVoices.some((v) => String(v.id) === currentVoice)) {
+      currentVoice = offlineVoices.length > 0 ? String(offlineVoices[0].id) : "";
+    }
     const isDisabled = offlineVoices.length <= 1;
     const hasNoVoices = offlineVoices.length === 0;
 
@@ -138,7 +145,10 @@ export function VoiceSelector() {
   }
 
   // Google voice selector (existing behavior)
-  const currentVoice = selectedVoices[selectedLanguage] || defaultVoice;
+  let currentVoice = selectedVoices[selectedLanguage] || defaultVoice;
+  if (!googleVoices.some((v) => v.name === currentVoice)) {
+    currentVoice = googleVoices.length > 0 ? googleVoices[0].name : defaultVoice;
+  }
   const isDisabled = !hasApiKey || googleVoices.length === 0;
 
   return (
