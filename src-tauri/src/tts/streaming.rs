@@ -22,6 +22,7 @@ pub enum ChunkEvent {
     Finished {
         total_chunks: u32,
     },
+    #[allow(dead_code)]
     Error {
         message: String,
     },
@@ -120,7 +121,7 @@ pub fn pre_split_long_sentences(text: &str) -> String {
 /// Split a long sentence at the comma nearest to the middle.
 /// Replaces the comma with ". " to force a sentence boundary.
 fn split_at_comma(sentence: &str) -> String {
-    let mid = sentence.len() / 2;
+    let _mid = sentence.len() / 2;
     let chars: Vec<char> = sentence.chars().collect();
     let char_mid = chars.len() / 2;
 
@@ -208,8 +209,15 @@ pub async fn synthesize_streaming_audio(
                     return false; // Abort generation
                 }
 
-                // Extract only new samples (callback gives cumulative samples)
-                let new_samples = &samples[prev_len..];
+                // Extract only new samples (callback gives cumulative samples within a sentence,
+                // but resets the buffer between sentences)
+                let new_samples = if samples.len() < prev_len {
+                    // Buffer reset — new sentence started, use entire buffer
+                    prev_len = 0;
+                    samples
+                } else {
+                    &samples[prev_len..]
+                };
                 prev_len = samples.len();
 
                 if !new_samples.is_empty() {
