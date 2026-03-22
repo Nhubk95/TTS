@@ -16,6 +16,11 @@ dist-ssr
 src-tauri/target
 src-tauri/gen
 
+# TTS model files (too large for git, ~350MB)
+# Download from: https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2
+# Extract to: src-tauri/models/kokoro-multi-lang-v1_0/
+src-tauri/models/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
