@@ -1,7 +1,7 @@
 # Phase 03 Research: Offline TTS Engine Integration
 
 ## Standard Stack
-- **Engine Binding**: Prefer **`kokoros`** (for Kokoro 87M high-quality models) or **`sherpa-onnx`** (for broad VITS/Piper model support without `espeak-ng` system-level dynamic linking hell). `sherpa-onnx` is highly recommended for cross-platform desktop compilation.
+- **Engine Binding**: Prefer **`sherpa-onnx`** as the single unified Rust TTS crate. As recently confirmed, `sherpa-onnx` officially supports Kokoro AI models alongside standard VITS/Piper models, completely solving the `espeak-ng` system-level dynamic linking hell for high-quality TTS. `sherpa-onnx` is highly recommended for cross-platform desktop compilation.
 - **Model Bundling**: Tauri `tauri.conf.json` -> `bundle.resources` array. Models (`.onnx` and `tokens.txt`) are declared here so they are packed into the native installer.
 - **Audio Formatting**: Use the Rust **`hound`** crate to convert the raw `Vec<f32>` PCM float samples from the TTS engine into an in-memory WAV byte array (`Vec<u8>`). This allows a perfect drop-in replacement for the existing Google Cloud API response without rewriting the frontend `AudioBuffer` decoding logic.
 
