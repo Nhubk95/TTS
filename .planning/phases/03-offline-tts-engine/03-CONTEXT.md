@@ -19,12 +19,13 @@ status: ready
 **Reason**: Makes the engine state explicit and quickly accessible globally, consistent with the other top-level controls (Language and Voice selectors).
 
 ## 4. Offline UX Graces
-**Decision**: When offline/local engine is selected, disable the Voice Selector (and show a tooltip to indicate it's using the default offline voice). Continue allowing Speed adjustment via the Web Audio API mechanism established in Phase 2.
-**Reason**: Keeps the interface clean without hiding controls entirely, preserving muscle memory while communicating capability limits.
+**Decision**: When offline/local engine is selected, dynamically check if the offline model supports multiple voices for that language. If it does, populate and enable the Voice Selector. If it does not (only has one default voice), disable the Voice Selector (and show a tooltip). Continue allowing Speed adjustment via the Web Audio API mechanism established in Phase 2.
+**Reason**: Keeps the interface clean and maximizes offline capabilities when available, preserving muscle memory while communicating limits accurately.
 
 <decision_log>
 - Embedded offline AI engine selected over OS native.
 - Models will be bundled directly.
 - Add an "EngineSelector" dropdown component.
-- Disable VoiceSelector during offline mode but retain SpeedSelector.
+- Dynamically enable VoiceSelector if offline model has multiple voices; otherwise disable.
+- Retain SpeedSelector in all modes.
 </decision_log>
