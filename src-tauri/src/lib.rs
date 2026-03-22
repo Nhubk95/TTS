@@ -5,6 +5,9 @@ mod tts;
 use state::AppState;
 use tauri::Manager;
 use crate::tts::offline::TtsEngineState;
+use crate::tts::streaming::PlaybackAbortState;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -21,10 +24,15 @@ pub fn run() {
                     TtsEngineState::uninitialized()
                 });
             app.manage(engine_state);
+            app.manage(PlaybackAbortState {
+                abort_flag: Arc::new(AtomicBool::new(false)),
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::tts::synthesize,
+            commands::tts::synthesize_streaming,
+            commands::tts::stop_synthesis,
             commands::tts::get_voices,
             commands::settings::test_api_key,
         ])
