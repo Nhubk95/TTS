@@ -3,11 +3,11 @@ import { toast } from "sonner";
 import { useAppStore } from "@/stores/appStore";
 import { useSettings } from "./useSettings";
 import { synthesize } from "@/lib/tauri";
-import { playAudio, stopAudio } from "@/lib/audio";
+import { playAudio, stopAudio, hasAudioCached } from "@/lib/audio";
 import { getLanguage } from "@/lib/languages";
 
 export function useTts() {
-  const { text, selectedLanguage, playbackState, hasApiKey } = useAppStore();
+  const { text, selectedLanguage, playbackState, hasApiKey, speeds, selectedVoices } = useAppStore();
   const setPlaybackState = useAppStore((s) => s.setPlaybackState);
   const setShowApiKeyPrompt = useAppStore((s) => s.setShowApiKeyPrompt);
   const { getApiKey } = useSettings();
@@ -45,15 +45,26 @@ export function useTts() {
         return;
       }
 
+      const currentVoice = selectedVoices[selectedLanguage] || lang.defaultVoice;
+      const currentSpeed = speeds[selectedLanguage] || 1.0;
+      const cacheKey = `${text}|${selectedLanguage}|${currentVoice}`;
+
+      if (hasAudioCached(cacheKey)) {
+        setPlaybackState("playing");
+        await playAudio(null, cacheKey, currentSpeed);
+        setPlaybackState("idle");
+        return;
+      }
+
       const audioBytes = await synthesize(
         text,
         lang.googleLanguageCode,
-        lang.defaultVoice,
+        currentVoice,
         apiKey
       );
 
       setPlaybackState("playing");
-      await playAudio(audioBytes);
+      await playAudio(audioBytes, cacheKey, currentSpeed);
       setPlaybackState("idle");
     } catch (error) {
       setPlaybackState("idle");
@@ -84,6 +95,8 @@ export function useTts() {
     selectedLanguage,
     playbackState,
     hasApiKey,
+    speeds,
+    selectedVoices,
     getApiKey,
     setPlaybackState,
     setShowApiKeyPrompt,
