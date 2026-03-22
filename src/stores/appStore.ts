@@ -34,7 +34,7 @@ export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
       text: "",
-      selectedLanguage: "en-US",
+      selectedLanguage: "en",
       playbackState: "idle",
       hasApiKey: false,
       showSettings: false,
