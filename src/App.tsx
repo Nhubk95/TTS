@@ -13,20 +13,24 @@ function App() {
   useSettings();
 
   return (
-    <div className="relative min-h-screen bg-white">
+    <div className="relative flex h-screen w-screen flex-col bg-white overflow-hidden">
       {/* Settings gear - top right */}
-      <div className="absolute right-4 top-4">
+      <div className="absolute right-4 top-4 z-10">
         <SettingsGear />
       </div>
 
       {/* Content column */}
-      <div className="mx-auto flex max-w-[480px] flex-col gap-4 px-8 pt-12">
-        <div className="flex flex-col sm:flex-row gap-2 justify-between">
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 p-4 pt-14">
+        <div className="flex flex-col sm:flex-row gap-2 justify-between shrink-0">
           <LanguageSelector />
           <VoiceSelector />
         </div>
-        <TextInput />
-        <div className="flex flex-col sm:flex-row gap-2 justify-end items-center">
+        
+        <div className="flex-1 min-h-0">
+          <TextInput />
+        </div>
+        
+        <div className="flex flex-col sm:flex-row gap-2 justify-end items-center shrink-0">
           <SpeedSelector />
           <PlayButton />
         </div>
