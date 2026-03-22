@@ -103,8 +103,7 @@ export function SettingsDialog() {
     }
   }, [removeState, deleteApiKey, setCachedVoicesList]);
 
-  const handleUpdateVoices = useCallback(async () => {
-    if (!keyInput.trim()) return;
+  const handleUpdateVoices = async () => {
     setFetchingVoices(true);
     try {
       const voices = await tauriGetVoices(keyInput.trim());
@@ -115,7 +114,7 @@ export function SettingsDialog() {
     } finally {
       setFetchingVoices(false);
     }
-  }, [keyInput, setCachedVoicesList]);
+  };
 
   return (
     <Dialog open={showSettings} onOpenChange={handleOpenChange}>
