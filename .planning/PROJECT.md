@@ -8,6 +8,17 @@
 
 Người học ngoại ngữ có thể nghe chính xác cách phát âm của bất kỳ từ, câu hay đoạn văn bản nào — nhanh và đáng tin cậy.
 
+## Current Milestone: v1.1 Supertonic Engine
+
+**Goal:** Add Supertonic as a third offline TTS engine to improve Japanese pronunciation quality and inference speed.
+
+**Target features:**
+- Supertonic engine integration via ONNX Runtime (on-device, 9 languages)
+- Engine selector extended: Cloud / Kokoro / Supertonic
+- Japanese quality observably better than Kokoro (validates main driver)
+- Existing UI flow unchanged (voice selection, speed control, streaming)
+- Engine choice persists across restarts
+
 ## Requirements
 
 ### Validated
@@ -21,6 +32,12 @@ Người học ngoại ngữ có thể nghe chính xác cách phát âm của b�
 
 ### Active
 
+<!-- v1.1 milestone -->
+- [ ] Supertonic offline TTS engine integration (ONNX Runtime, 9 languages)
+- [ ] Engine selector: Cloud / Kokoro / Supertonic
+- [ ] Japanese quality validation: Supertonic vs Kokoro
+
+<!-- Deferred from v1.0 (not in v1.1) -->
 - [ ] Audio caching — database mapping text → audio, phát lại từ cache nếu đã tồn tại
 - [ ] Language detection local — validate text đúng ngôn ngữ đã setting, cảnh báo nếu sai
 - [ ] Lưu lịch sử các từ/câu đã tra
@@ -69,4 +86,4 @@ Shipped v1.0 MVP with Tauri 2 + React 19 + TypeScript.
 This document evolves at phase transitions and milestone boundaries.
 
 ---
-*Last updated: 2026-03-23 after v1.0 milestone*
+*Last updated: 2026-05-16 after v1.1 milestone start*

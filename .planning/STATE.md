@@ -1,15 +1,15 @@
 ---
 gsd_state_version: 1.0
-milestone: none
-milestone_name: none
-status: milestone_complete
-stopped_at: v1.0 milestone archived
+milestone: v1.1
+milestone_name: Supertonic Engine
+status: defining_requirements
+stopped_at: v1.1 milestone started
 last_updated: "2026-05-16T00:00:00.000Z"
 progress:
-  total_phases: 4
-  completed_phases: 4
-  total_plans: 11
-  completed_plans: 11
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
 ---
 
 # Project State
@@ -19,12 +19,15 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-23)
 
 **Core value:** Nguoi hoc ngoai ngu co the nghe chinh xac cach phat am cua bat ky tu, cau hay doan van ban nao -- nhanh va dang tin cay
-**Current focus:** v1.0 complete. Ready for next milestone.
+**Current focus:** v1.1 Supertonic Engine — adding third offline TTS engine for better Japanese + speed
 
 ## Current Position
 
-Milestone: v1.0 ✓ Complete
-Next: Run `/gsd:new-milestone` to start v1.1
+Milestone: v1.1 Supertonic Engine
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-05-16 — Milestone v1.1 started
 
 ## Completed Milestones
 
@@ -72,6 +75,6 @@ Key v1.0 decisions:
 
 ## Session Continuity
 
-Last session: 2026-03-23
-Stopped at: v1.0 milestone archived
-Resume: `/gsd:new-milestone` to start next version
+Last session: 2026-05-16
+Stopped at: v1.1 milestone started — researching Supertonic before requirements
+Resume: continue questioning → research → requirements → roadmap
