@@ -1,0 +1,123 @@
+# Requirements: TTS Language Learning App — v1.1 Supertonic Engine
+
+**Defined:** 2026-05-17
+**Core Value:** Người học ngoại ngữ có thể nghe chính xác cách phát âm của bất kỳ từ, câu hay đoạn văn bản nào — nhanh và đáng tin cậy.
+
+## v1.1 Requirements
+
+Requirements for adding **Supertonic** as a third TTS engine alongside Google Cloud and Kokoro. Each maps to a roadmap phase.
+
+### Engine Integration
+
+- [ ] **ENG-01**: User can select Supertonic as the offline TTS engine alongside Cloud and Kokoro
+- [ ] **ENG-02**: Supertonic synthesizes speech for 7 languages: EN, JA, KO, FR, DE, ES, VI
+- [ ] **ENG-03**: Supertonic engine runs entirely on-device with no network calls during synthesis
+- [ ] **ENG-04**: Supertonic streaming playback uses the same sentence-chunking + progress callback pattern as Kokoro
+- [ ] **ENG-05**: Only one offline engine is loaded in memory at a time (single-active policy); switching engines releases the previous one
+
+### Model Download
+
+- [ ] **DL-01**: When user selects Supertonic for the first time, app prompts to download the model
+- [ ] **DL-02**: Download UI shows progress (percent, MB downloaded), supports cancel, and reports errors clearly
+- [ ] **DL-03**: Interrupted downloads resume from the last completed byte (HTTP Range)
+- [ ] **DL-04**: Downloaded model files are integrity-checked (SHA-256) after download completes
+- [ ] **DL-05**: User can remove the downloaded Supertonic model from settings to free disk space
+- [ ] **DL-06**: Model files are stored in OS-appropriate AppData directory, not in the app bundle
+
+### UI Extensions
+
+- [ ] **UI-01**: Engine selector shows three options: Google Cloud / Kokoro / Supertonic
+- [ ] **UI-02**: Voice selector shows Supertonic's preset voices (M1–M5, F1–F5) when Supertonic is selected
+- [ ] **UI-03**: Speed slider range is 0.7–2.0 when Supertonic is selected (0.5–2.0 for Cloud/Kokoro)
+- [ ] **UI-04**: When ZH or TH is selected while Supertonic is the active engine, UI clearly indicates Supertonic doesn't support that language and offers Kokoro/Google as alternative
+- [ ] **UI-05**: User's voice choice is remembered per-engine per-language (Kokoro choice and Supertonic choice for the same language don't overwrite each other)
+
+### State Migration
+
+- [ ] **STATE-01**: Existing v1.0 users have their engine setting auto-migrated (`engine: "offline"` → `engine: "kokoro"`) on first v1.1 launch with no data loss
+- [ ] **STATE-02**: Engine choice and per-engine voice choices persist across app restarts
+
+### Quality Validation
+
+- [ ] **QUAL-01**: A debug-mode A/B comparison tool exists for blind quality testing between engines for the same text (Kokoro JA vs Supertonic JA primarily)
+- [ ] **QUAL-02**: Findings from native-speaker JA quality testing are documented in the codebase (`engineQuality.ts`) and PROJECT.md — gates the v1.2 JA default decision
+
+### Legal / License
+
+- [ ] **LIC-01**: Supertonic OpenRAIL-M LICENSE file ships with the app (`resources/licenses/supertonic-MODEL-LICENSE`)
+- [ ] **LIC-02**: App's About / Licenses screen lists Supertonic and links to its license text
+- [ ] **LIC-03**: First-use of Supertonic shows a one-time notice summarizing acceptable-use restrictions and "machine-generated audio" disclaimer
+
+## Deferred (v1.2+)
+
+Acknowledged but not in v1.1 roadmap.
+
+### Supertonic Polish
+
+- **SUPER-FUTURE-01**: Auto-suggest Supertonic when user selects Japanese (gated on QUAL-02 results)
+- **SUPER-FUTURE-02**: Remove the C/C- Japanese quality warning when Supertonic is selected
+- **SUPER-FUTURE-03**: Expose Supertonic `total_steps` quality/speed knob in advanced settings
+- **SUPER-FUTURE-04**: Extend on-demand download UX to Kokoro (remove 350 MB from base installer)
+- **SUPER-FUTURE-05**: Add Supertonic support for remaining 24 languages it covers
+
+### Carried over from v1.0 backlog
+
+- **AUDIO-01**: Audio caching — database mapping text+engine+voice+speed → audio (engine-namespaced cache key required after v1.1)
+- **AUDIO-02**: Export audio as MP3 file
+- **LANG-01**: Local language detection — validate text matches selected language
+- **LANG-02**: IPA phonetic transcription display
+- **DATA-01**: Lookup history
+
+## Out of Scope (v1.1)
+
+Explicitly excluded for v1.1. Documented to prevent scope creep.
+
+| Feature | Reason |
+|---------|--------|
+| Supertonic Voice Builder / voice cloning | Out of scope for language-learning app; ethical concerns |
+| Supertonic expression tags (`<laugh>`, `<sigh>`) | Anti-feature for pronunciation learning |
+| Language-agnostic mode (Supertonic `lang="na"`) | Conflicts with planned local language detection |
+| WebGPU acceleration for Supertonic | Not supported by Supertonic yet (CPU-only) |
+| `ort` crate / separate ONNX Runtime | Pitfall #1 — sherpa-onnx already supports Supertonic; do not introduce dual runtime |
+| Bundling Supertonic in installer | Pitfall #3 — keeps installer < 50 MB larger than v1.0 |
+| Removing Kokoro | Required for ZH/TH coverage |
+| Auto-default JA to Supertonic in v1.1 | Pitfall #4 — needs QUAL-02 native-speaker validation first |
+
+## Traceability
+
+Which phases cover which requirements. Will be filled by roadmapper.
+
+| Requirement | Phase | Status |
+|-------------|-------|--------|
+| ENG-01 | TBD | Pending |
+| ENG-02 | TBD | Pending |
+| ENG-03 | TBD | Pending |
+| ENG-04 | TBD | Pending |
+| ENG-05 | TBD | Pending |
+| DL-01 | TBD | Pending |
+| DL-02 | TBD | Pending |
+| DL-03 | TBD | Pending |
+| DL-04 | TBD | Pending |
+| DL-05 | TBD | Pending |
+| DL-06 | TBD | Pending |
+| UI-01 | TBD | Pending |
+| UI-02 | TBD | Pending |
+| UI-03 | TBD | Pending |
+| UI-04 | TBD | Pending |
+| UI-05 | TBD | Pending |
+| STATE-01 | TBD | Pending |
+| STATE-02 | TBD | Pending |
+| QUAL-01 | TBD | Pending |
+| QUAL-02 | TBD | Pending |
+| LIC-01 | TBD | Pending |
+| LIC-02 | TBD | Pending |
+| LIC-03 | TBD | Pending |
+
+**Coverage:**
+- v1.1 requirements: 23 total
+- Mapped to phases: 0 (pending roadmapper)
+- Unmapped: 23 ⚠️ (will be resolved by roadmap)
+
+---
+*Requirements defined: 2026-05-17*
+*Last updated: 2026-05-17 after v1.1 research + decisions*
