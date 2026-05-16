@@ -4,7 +4,7 @@ milestone: none
 milestone_name: none
 status: milestone_complete
 stopped_at: v1.0 milestone archived
-last_updated: "2026-03-23T00:00:00.000Z"
+last_updated: "2026-05-16T00:00:00.000Z"
 progress:
   total_phases: 4
   completed_phases: 4
@@ -55,6 +55,7 @@ Next: Run `/gsd:new-milestone` to start v1.1
 Decisions are logged in PROJECT.md Key Decisions table.
 
 Key v1.0 decisions:
+
 - Tauri 2 over Electron (10x smaller bundles, 5-8x less RAM)
 - Google Cloud TTS for cloud (best multi-language quality)
 - sherpa-onnx Kokoro v1.0 for offline (53 voices, 9 languages)
@@ -64,6 +65,10 @@ Key v1.0 decisions:
 ### Blockers/Concerns
 
 - Epitran sidecar size 50-100MB may be unacceptable for IPA (v2 concern)
+
+### Roadmap Evolution
+
+- Phase 1 added: support model supertonic
 
 ## Session Continuity
 
