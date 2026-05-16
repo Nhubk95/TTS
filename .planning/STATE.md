@@ -2,11 +2,11 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Supertonic Engine
-status: defining_requirements
-stopped_at: v1.1 milestone started
-last_updated: "2026-05-16T00:00:00.000Z"
+status: roadmap_ready
+stopped_at: v1.1 roadmap created — ready for /gsd:plan-phase 1
+last_updated: "2026-05-17T00:00:00.000Z"
 progress:
-  total_phases: 0
+  total_phases: 4
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -16,18 +16,18 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-03-23)
+See: .planning/PROJECT.md (updated 2026-05-16)
 
-**Core value:** Nguoi hoc ngoai ngu co the nghe chinh xac cach phat am cua bat ky tu, cau hay doan van ban nao -- nhanh va dang tin cay
-**Current focus:** v1.1 Supertonic Engine — adding third offline TTS engine for better Japanese + speed
+**Core value:** Người học ngoại ngữ có thể nghe chính xác cách phát âm của bất kỳ từ, câu hay đoạn văn bản nào — nhanh và đáng tin cậy.
+**Current focus:** v1.1 Supertonic Engine — adding a third on-device TTS engine (via sherpa-onnx) alongside Google Cloud and Kokoro, with on-demand download UX and dedicated Japanese-quality validation.
 
 ## Current Position
 
 Milestone: v1.1 Supertonic Engine
-Phase: Not started (defining requirements)
+Phase: Not started (roadmap ready)
 Plan: —
-Status: Defining requirements
-Last activity: 2026-05-16 — Milestone v1.1 started
+Status: Roadmap created, awaiting `/gsd:plan-phase 1`
+Last activity: 2026-05-17 — v1.1 roadmap created (4 phases, 23 requirements mapped)
 
 ## Completed Milestones
 
@@ -35,14 +35,23 @@ Last activity: 2026-05-16 — Milestone v1.1 started
 |-----------|--------|-------|---------|
 | v1.0 MVP | 4 | 11 | 2026-03-23 |
 
+## v1.1 Phase Map
+
+| Phase | Name | Requirements | Gate |
+|-------|------|--------------|------|
+| 1 | sherpa-onnx Supertonic Integration Spike | ENG-03, ENG-01 (backend half) | Go/no-go on sherpa-onnx path; if no-go, re-scope around `ort`-crate contingency |
+| 2 | Engine Management + Model Manager | ENG-01 (UI), ENG-02, ENG-04, ENG-05, DL-01..06, UI-01..05, STATE-01..02 | Must ship before Supertonic appears in user-facing selector (Pitfalls #3, #5) |
+| 3 | Japanese Quality Validation | QUAL-01, QUAL-02 | Gates v1.2 JA-default decision; v1.1 ships with no JA "upgrade" claim |
+| 4 | Release Preparation | LIC-01, LIC-02, LIC-03 | OpenRAIL-M compliance + notarization regression check |
+
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 11
-- Phases completed: 4
+- Total plans completed: 11 (v1.0)
+- Phases completed: 4 (v1.0)
 
-**By Phase:**
+**By Phase (v1.0):**
 
 | Phase | Plans | Duration |
 |-------|-------|----------|
@@ -65,16 +74,29 @@ Key v1.0 decisions:
 - Progress callback for streaming (avoids custom sentence splitting)
 - Audio caching deferred to v1.1
 
+User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
+
+1. **Integration path:** sherpa-onnx hosts Supertonic (NOT a parallel `ort` crate). `ort` is Phase-1-failure contingency only.
+2. **Language scope:** All 7 Supertonic-supported languages exposed (EN, JA, KO, FR, DE, ES, VI). ZH and TH stay on Kokoro.
+3. **Bundle strategy:** On-demand download (NOT bundled in installer). Hard requirement per Pitfall #3.
+4. **Speed slider:** Clamp to 0.7–2.0 with tooltip when Supertonic is active.
+5. **State migration:** Rename `engine: "offline"` → `"kokoro"` + add `"supertonic"`. One-shot Zustand v1 → v2 migrator.
+6. **JA quality claim:** Ship un-claimed in v1.1. Phase 3 validation gates v1.2 JA-default + warning-removal decisions.
+7. **Memory policy:** Single-active offline engine; switching releases the previous one.
+
 ### Blockers/Concerns
 
-- Epitran sidecar size 50-100MB may be unacceptable for IPA (v2 concern)
+- Phase 1 is load-bearing: if sherpa-onnx Supertonic does not work in this project on all three platforms, the entire downstream architecture re-scopes around an `ort`-crate contingency.
+- Pitfall #2 (sherpa-onnx `OfflineTts` instance-reuse crash) is a known risk for VITS-family models; Supertonic uses flow-matching so reproduction is uncertain — Phase 1 50-call loop test closes this.
+- Pitfall #4 (JA quality undefined): no published Kokoro-vs-Supertonic benchmark exists; Phase 3 is dedicated to characterizing this, and v1.1 ships no JA "upgrade" claim until Phase 3 evidence supports it.
+- Carried from v1.0: Epitran sidecar size 50–100 MB may be unacceptable for IPA (v2 concern, not v1.1).
 
 ### Roadmap Evolution
 
-- Phase 1 added: support model supertonic
+- v1.1 roadmap created 2026-05-17: 4 phases, 23 requirements mapped, restarted phase numbering at 1 (v1.0 phases archived to `milestones/v1.0-phases/`).
 
 ## Session Continuity
 
-Last session: 2026-05-16
-Stopped at: v1.1 milestone started — researching Supertonic before requirements
-Resume: continue questioning → research → requirements → roadmap
+Last session: 2026-05-17
+Stopped at: v1.1 roadmap created — 4 phases, 23/23 requirements mapped, traceability table populated
+Resume: run `/gsd:plan-phase 1` to break down the sherpa-onnx Supertonic Integration Spike

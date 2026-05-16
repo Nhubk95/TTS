@@ -4,16 +4,95 @@
 
 - **v1.0 MVP** (2026-03-22) — 4 phases, 11 plans. Desktop TTS app with dual engine (Google Cloud + Kokoro offline), 9 languages, streaming playback. [Details](milestones/v1.0-ROADMAP.md)
 
-## Current Milestone
+## Current Milestone: v1.1 Supertonic Engine
 
-*No active milestone. Run `/gsd:new-milestone` to start next version.*
+### Overview
 
-### Phase 1: support model supertonic
+This roadmap adds Supertonic as a third on-device TTS engine alongside Google Cloud and Kokoro, in four phases. Phase 1 is a load-bearing integration spike that proves `sherpa-onnx` can host Supertonic in this project on macOS/Windows/Linux before any UI work — if it fails, the architecture pivots to an `ort`-crate contingency that re-scopes everything downstream. Phase 2 is the largest phase: it builds the on-demand Model Manager (download with progress/resume/integrity-check), the single-active-engine memory policy, the three-way engine selector with per-engine voice memory, and the Zustand v1→v2 state migrator — all required before Supertonic appears in the user-facing selector (Pitfalls #3 + #5 are hard gates). Phase 3 validates the milestone's stated driver ("better Japanese") with a debug-mode A/B harness and native-speaker testing; its findings gate v1.2's JA-default decision rather than v1.1 itself. Phase 4 closes the OpenRAIL-M license-compliance gate (bundled LICENSE, About screen, first-use notice) and verifies macOS notarization survives the v1.1 native-deps changes.
 
-**Goal:** [To be planned]
-**Requirements**: TBD
-**Depends on:** Phase 0
-**Plans:** 0 plans
+### Phase Numbering
+
+- Integer phases (1, 2, 3, 4): Planned v1.1 milestone work (restarted at 1; v1.0 phases archived to `milestones/v1.0-phases/`)
+- Decimal phases (e.g., 2.1): Urgent insertions only (marked INSERTED)
+
+Decimal phases appear between their surrounding integers in numeric order.
+
+### Phases
+
+- [ ] **Phase 1: sherpa-onnx Supertonic Integration Spike** — Prove sherpa-onnx can host Supertonic in this project on all three platforms before any UI work
+- [ ] **Phase 2: Engine Management + Model Manager** — On-demand download UX, single-active-engine memory policy, three-way selector, state migration
+- [ ] **Phase 3: Japanese Quality Validation** — A/B harness and native-speaker testing to characterize JA quality vs Kokoro
+- [ ] **Phase 4: Release Preparation** — OpenRAIL-M license compliance, macOS notarization regression check, docs
+
+## Phase Details
+
+### Phase 1: sherpa-onnx Supertonic Integration Spike
+**Goal**: Prove that `sherpa-onnx` (already shipped) can host the Supertonic model in this project on macOS, Windows, and Linux — and that the integration is safe to build the UI on top of
+**Depends on**: Nothing (first phase)
+**Requirements**: ENG-03 (on-device, no network calls during synthesis); backend half of ENG-01 (Supertonic reachable in the Rust dispatcher — UI completion deferred to Phase 2)
+**Success Criteria** (what must be TRUE):
+  1. From a developer-only entrypoint (devtools or test command), Supertonic synthesizes audible audio on macOS, Windows, and Linux with no network calls during synthesis (verified by offline-mode test)
+  2. The same `OfflineTts` Supertonic instance generates audio for 50 consecutive calls on all three platforms without crashing, hanging, or producing silent output (Pitfall #2 gate)
+  3. The language matrix is empirically confirmed: EN, JA, KO, FR, DE, ES, VI each synthesize correctly; ZH and TH are explicitly verified as unsupported (Pitfall #8)
+  4. Audio plays back at correct pitch (Supertonic's 44.1 kHz sample rate is read from the generation result, not hardcoded) — verified with a 1 kHz sine-wave parity test against Kokoro (Pitfall #6)
+  5. A written go/no-go decision is committed: either "sherpa-onnx proven, proceed to Phase 2" or "sherpa-onnx blocked, escalate to `ort`-crate contingency and re-scope Phases 2–4" (no third option)
+**Plans**: TBD
 
 Plans:
-- [ ] TBD (run /gsd:plan-phase 1 to break down)
+- [ ] 01-01: TBD (run `/gsd:plan-phase 1` to break down)
+
+### Phase 2: Engine Management + Model Manager
+**Goal**: Users can choose Supertonic in the engine selector and have it download, install, persist, and switch safely — without the installer growing, without memory doubling, and without losing their existing v1.0 settings
+**Depends on**: Phase 1
+**Requirements**: ENG-01 (UI completion — selector exposes Supertonic), ENG-02 (7 supported languages exposed), ENG-04 (streaming parity with Kokoro pattern), ENG-05 (single-active memory policy), DL-01, DL-02, DL-03, DL-04, DL-05, DL-06 (full on-demand download UX), UI-01, UI-02, UI-03, UI-04, UI-05 (selector + voices + speed clamp + language-gap UX + per-engine voice memory), STATE-01, STATE-02 (migration + persistence)
+**Success Criteria** (what must be TRUE):
+  1. A brand-new v1.1 install can use Google Cloud TTS immediately; selecting Supertonic for the first time presents a Model Manager that shows size-before-download, supports cancel, reports download progress as percent + MB, resumes from the last completed byte if interrupted, and SHA-256-verifies files before first load — and the Supertonic model is **not** in the installer (installer size diff vs v1.0 is under 50 MB)
+  2. The engine selector shows three options (Google Cloud / Kokoro / Supertonic); selecting a Supertonic-unsupported language (ZH or TH) while Supertonic is active surfaces a clear UI hint and offers Kokoro/Google as the alternative; selecting a supported language displays Supertonic's preset voices (M1–M5, F1–F5); the speed slider clamps to 0.7–2.0 with a tooltip while Supertonic is active (0.5–2.0 elsewhere); the user's per-language voice choice is remembered separately for Kokoro and Supertonic
+  3. Long-text synthesis with Supertonic uses the same sentence-chunking + progress-callback streaming pattern as Kokoro (verified by playing a 4+ sentence paragraph and observing per-sentence progress events identical in shape to Kokoro's)
+  4. Switching offline engines releases the previous engine before loading the new one — process RSS after Kokoro → Supertonic → Kokoro round-trips does not exceed the single-engine peak measured in Phase 1 (single-active policy enforced; Pitfall #5)
+  5. An existing v1.0 user upgrading to v1.1 launches the app and finds their previous engine setting auto-migrated (`engine: "offline"` → `engine: "kokoro"`) with no data loss; restarting the app preserves their engine choice and their per-engine, per-language voice choices
+  6. The user can remove the downloaded Supertonic model from settings and reclaim the disk space; model files live under the OS-appropriate `AppDataDir`, never inside the app bundle and never in `~/.cache` (Pitfall #11)
+**Plans**: TBD
+
+Plans:
+- [ ] 02-01: TBD (run `/gsd:plan-phase 2` to break down)
+
+### Phase 3: Japanese Quality Validation
+**Goal**: Produce a defensible, evidence-backed answer to "is Supertonic actually better than Kokoro for Japanese in this app?" — gating the v1.2 JA-default decision without making any user-facing claim in v1.1
+**Depends on**: Phase 2 (needs working three-engine plumbing to compare); may parallelize with Phase 4 if calendar permits
+**Requirements**: QUAL-01 (debug-mode A/B harness), QUAL-02 (documented findings in `engineQuality.ts` and PROJECT.md)
+**Success Criteria** (what must be TRUE):
+  1. A debug-mode A/B comparison tool exists in the app (gated behind a developer flag, not user-visible) that plays the same input text through Kokoro and Supertonic in a blind, randomly-ordered pair and collects a 5-point Likert rating per audio for naturalness, phoneme duration, and pitch-accent correctness
+  2. The test corpus includes pitch-accent minimal pairs (橋/箸/端) and the documented Kokoro JA failure-case words (中国人, つまり, ちょっと) so wins or losses on these specific items are recorded, not lost in averages
+  3. At least three native Japanese-speaking raters complete the blind A/B; their preferences and ratings are documented in `src/data/engineQuality.ts` (or equivalent) and summarized in PROJECT.md with a clear decision recommendation for v1.2 (default JA to Supertonic / keep both visible / default JA to Kokoro)
+  4. No v1.1 user-facing copy claims that Supertonic is "better" or an "upgrade" for Japanese; the existing Kokoro C/C- JA warning is not removed in v1.1 (gated on this phase's outcome, executed in v1.2)
+**Plans**: TBD
+
+Plans:
+- [ ] 03-01: TBD (run `/gsd:plan-phase 3` to break down)
+
+### Phase 4: Release Preparation
+**Goal**: Close the OpenRAIL-M license-compliance gate, verify macOS notarization still passes with the v1.1 native-deps changes, and ship release docs
+**Depends on**: Phase 2 (legal text references the actual UI flow); may parallelize with Phase 3
+**Requirements**: LIC-01 (bundled LICENSE file), LIC-02 (About / Licenses screen lists Supertonic), LIC-03 (first-use acceptable-use notice)
+**Success Criteria** (what must be TRUE):
+  1. The Supertonic OpenRAIL-M LICENSE text ships inside the installed app at `resources/licenses/supertonic-MODEL-LICENSE` and is bundled by the Tauri build on all three platforms (verified by inspecting a release-build artifact)
+  2. The app's About / Licenses screen lists Supertonic alongside the other OSS components and surfaces a link or readable view of its full license text
+  3. The first time a user selects Supertonic in the engine selector (post-download, pre-synthesis), a one-time modal appears summarizing the OpenRAIL-M acceptable-use restrictions and the "audio is machine-generated" disclaimer; dismissing it records the acknowledgment so it never reappears
+  4. A macOS notarization end-to-end run on a release-candidate build passes without `externalBin`-related errors (Pitfall #9 regression check), and the v1.1 installer size diff vs v1.0 is re-verified to be under 50 MB (Pitfall #3 invariant)
+**Plans**: TBD
+
+Plans:
+- [ ] 04-01: TBD (run `/gsd:plan-phase 4` to break down)
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order: 1 → 2 → 3 → 4. Phase 1 is a gate (its decision criterion determines whether Phases 2–4 proceed as designed or re-scope around an `ort`-crate contingency). Phase 4 may parallelize with Phase 3 once Phase 2 ships.
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. sherpa-onnx Supertonic Integration Spike | 0/0 | Not started | - |
+| 2. Engine Management + Model Manager | 0/0 | Not started | - |
+| 3. Japanese Quality Validation | 0/0 | Not started | - |
+| 4. Release Preparation | 0/0 | Not started | - |

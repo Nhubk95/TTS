@@ -85,39 +85,45 @@ Explicitly excluded for v1.1. Documented to prevent scope creep.
 
 ## Traceability
 
-Which phases cover which requirements. Will be filled by roadmapper.
+Which phases cover which requirements.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| ENG-01 | TBD | Pending |
-| ENG-02 | TBD | Pending |
-| ENG-03 | TBD | Pending |
-| ENG-04 | TBD | Pending |
-| ENG-05 | TBD | Pending |
-| DL-01 | TBD | Pending |
-| DL-02 | TBD | Pending |
-| DL-03 | TBD | Pending |
-| DL-04 | TBD | Pending |
-| DL-05 | TBD | Pending |
-| DL-06 | TBD | Pending |
-| UI-01 | TBD | Pending |
-| UI-02 | TBD | Pending |
-| UI-03 | TBD | Pending |
-| UI-04 | TBD | Pending |
-| UI-05 | TBD | Pending |
-| STATE-01 | TBD | Pending |
-| STATE-02 | TBD | Pending |
-| QUAL-01 | TBD | Pending |
-| QUAL-02 | TBD | Pending |
-| LIC-01 | TBD | Pending |
-| LIC-02 | TBD | Pending |
-| LIC-03 | TBD | Pending |
+| ENG-01 | Phase 2 (backend reach proved in Phase 1) | Pending |
+| ENG-02 | Phase 2 | Pending |
+| ENG-03 | Phase 1 | Pending |
+| ENG-04 | Phase 2 | Pending |
+| ENG-05 | Phase 2 | Pending |
+| DL-01 | Phase 2 | Pending |
+| DL-02 | Phase 2 | Pending |
+| DL-03 | Phase 2 | Pending |
+| DL-04 | Phase 2 | Pending |
+| DL-05 | Phase 2 | Pending |
+| DL-06 | Phase 2 | Pending |
+| UI-01 | Phase 2 | Pending |
+| UI-02 | Phase 2 | Pending |
+| UI-03 | Phase 2 | Pending |
+| UI-04 | Phase 2 | Pending |
+| UI-05 | Phase 2 | Pending |
+| STATE-01 | Phase 2 | Pending |
+| STATE-02 | Phase 2 | Pending |
+| QUAL-01 | Phase 3 | Pending |
+| QUAL-02 | Phase 3 | Pending |
+| LIC-01 | Phase 4 | Pending |
+| LIC-02 | Phase 4 | Pending |
+| LIC-03 | Phase 4 | Pending |
 
 **Coverage:**
 - v1.1 requirements: 23 total
-- Mapped to phases: 0 (pending roadmapper)
-- Unmapped: 23 ⚠️ (will be resolved by roadmap)
+- Mapped to phases: 23 (100%)
+- Unmapped: 0
+
+**Phase distribution:**
+- Phase 1 (Integration Spike): 1 sole requirement (ENG-03) + backend half of ENG-01 (UI completion in Phase 2)
+- Phase 2 (Engine Management + Model Manager): 18 requirements
+- Phase 3 (Japanese Quality Validation): 2 requirements
+- Phase 4 (Release Preparation): 3 requirements
 
 ---
 *Requirements defined: 2026-05-17*
-*Last updated: 2026-05-17 after v1.1 research + decisions*
+*Last updated: 2026-05-17 after roadmap created — traceability populated*
