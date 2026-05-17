@@ -36,10 +36,10 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. The language matrix is empirically confirmed: EN, JA, KO, FR, DE, ES, VI each synthesize correctly; ZH and TH are explicitly verified as unsupported (Pitfall #8)
   4. Audio plays back at correct pitch (Supertonic's 44.1 kHz sample rate is read from the generation result, not hardcoded) — verified with a 1 kHz sine-wave parity test against Kokoro (Pitfall #6)
   5. A written go/no-go decision is committed: either "sherpa-onnx proven, proceed to Phase 2" or "sherpa-onnx blocked, escalate to `ort`-crate contingency and re-scope Phases 2–4" (no third option)
-**Plans**: TBD
+**Plans**: 1 plan
 
 Plans:
-- [ ] 01-01: TBD (run `/gsd:plan-phase 1` to break down)
+- [ ] 01-01-PLAN.md — Bump sherpa-onnx to 1.13.2, add `supertonic.rs` engine module + `test_supertonic` devtools command, run coverage/stress/unsupported spike modes from devtools, commit go/no-go decision in `01-VERIFICATION.md`
 
 ### Phase 2: Engine Management + Model Manager
 **Goal**: Users can choose Supertonic in the engine selector and have it download, install, persist, and switch safely — without the installer growing, without memory doubling, and without losing their existing v1.0 settings
