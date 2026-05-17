@@ -37,7 +37,7 @@ Developer-facing proof-of-concept: prove `sherpa-onnx 1.12.32+` can host Superto
 - **D-11:** All spike findings are written to `.planning/phases/01-supertonic-integration-spike/01-VERIFICATION.md` — structured markdown with: platforms tested, language matrix results, voice matrix results, 50-call result, sample-rate result, ZH/TH attempt result, and the go/no-go decision.
 
 ### Model File Storage (Spike-time)
-- **D-12:** Place the Supertonic 3 model files at the **future production AppData path** during the spike: `~/Library/Application Support/com.tts.dev/models/supertonic/` (or whatever the Tauri `AppDataDir` resolves to for this app's bundle identifier on macOS). Dev manually downloads from HuggingFace once.
+- **D-12:** Place the Supertonic 3 model files at the **future production AppData path** during the spike: `~/Library/Application Support/com.tts.app/models/supertonic/` (per `src-tauri/tauri.conf.json` `identifier: "com.tts.app"`). Dev manually downloads from the sherpa-onnx pre-packaged tarball once (per RESEARCH.md).
 - **D-13:** This matches Phase 2's planned location, so the path-resolution code written in Phase 1 carries forward unchanged to Phase 2 (Decision #11 of milestone setup confirmed AppData, never bundle).
 
 ### Test Coverage Matrix
