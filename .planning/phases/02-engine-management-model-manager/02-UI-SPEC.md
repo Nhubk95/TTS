@@ -66,7 +66,7 @@ New surface introduces **no** new spacing value.
 | Heading | 20px | 600 semibold | 1.4 | `text-xl font-semibold` | `DialogTitle` of the Model Manager dialog |
 | Display | 30px | 600 semibold | 1.2 | `text-3xl font-semibold` | App header only — **untouched by this phase**, listed for completeness |
 
-**Declared weights: 400 regular + 500 medium.**
+**Declared weights: 400 regular + 500 medium (new surface) + 600 semibold (inherited, `DialogTitle` only).**
 
 **Typography exception (inherited, not new):** `DialogTitle` uses `font-semibold` (600), copied verbatim from the existing `SettingsDialog` and `ApiKeyPrompt` titles so all three dialogs match. This is the only 600 weight in new surface. No other new element may use 600.
 
@@ -88,6 +88,8 @@ Tokens are oklch CSS variables in `src/index.css` `:root`. Reference them via Ta
 | Destructive | `--destructive` = `oklch(0.577 0.245 27.325)` | See reserved list below |
 | Warning (semantic, inherited) | `hsl(38 92% 50%)` amber — the exact inline value already in `QualityIndicator.tsx` | **Icon glyph only** on: language-gap warning, low-disk-space warning. Never a background, never body text. |
 | Success (semantic, inherited) | `text-green-600` — the exact class already in `SettingsDialog` | Checkmark row after SHA-256 verification passes. Nothing else. |
+
+**Focal point:** in the Model Manager dialog the primary button and the progress bar's filled portion are the only `--primary`-colored elements on the surface, and they are the intended focal point — the eye should land on the action, then the size figure, then the supporting copy. Nothing else in the dialog competes for that weight.
 
 **Accent (`--primary`) reserved for — explicit list, nothing else:**
 1. The `Download (139 MB)` / `Resume (… of 139 MB)` / `Retry download` primary button in the Model Manager dialog (`Button variant="default"`).
