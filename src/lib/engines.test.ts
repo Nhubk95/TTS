@@ -11,7 +11,10 @@ import {
   SUPERTONIC_LANGUAGES,
   clampSpeedForEngine,
   engineSupportsLanguage,
+  hasLanguageGap,
   isOfflineEngine,
+  languageGapMessage,
+  languageGapTooltip,
 } from "@/lib/engines";
 
 describe("engines: identity and labels (UI-01, D-24)", () => {
@@ -169,5 +172,98 @@ describe("engines: short language names (UI-04, D-21)", () => {
     const zh = LANGUAGES.find((l) => l.code === "zh");
     expect(zh!.displayName).toBe("Chinese (Mandarin)");
     expect(SHORT_LANGUAGE_NAME.zh).not.toBe(zh!.displayName);
+  });
+});
+
+describe("engines: language gap predicate (UI-04, D-21, D-22)", () => {
+  it("reports a gap for Supertonic + zh", () => {
+    expect(hasLanguageGap("supertonic", "zh")).toBe(true);
+  });
+
+  it("reports a gap for Supertonic + th", () => {
+    expect(hasLanguageGap("supertonic", "th")).toBe(true);
+  });
+
+  it("reports no gap for Supertonic + ja", () => {
+    expect(hasLanguageGap("supertonic", "ja")).toBe(false);
+  });
+
+  it("reports no gap for kokoro + zh", () => {
+    expect(hasLanguageGap("kokoro", "zh")).toBe(false);
+  });
+
+  it("reports no gap for google + th", () => {
+    expect(hasLanguageGap("google", "th")).toBe(false);
+  });
+
+  it("reports no gap for any of the 9 app languages on google or kokoro", () => {
+    for (const lang of LANGUAGES) {
+      expect(hasLanguageGap("google", lang.code)).toBe(false);
+      expect(hasLanguageGap("kokoro", lang.code)).toBe(false);
+    }
+  });
+
+  it("is the exact negation of engineSupportsLanguage across every pair", () => {
+    for (const engine of ENGINE_IDS) {
+      for (const lang of LANGUAGES) {
+        expect(hasLanguageGap(engine, lang.code)).toBe(
+          !engineSupportsLanguage(engine, lang.code),
+        );
+      }
+    }
+  });
+});
+
+describe("engines: language gap copy (UI-04, D-21, UI-SPEC §4)", () => {
+  it("uses D-21's mandated Chinese string", () => {
+    expect(languageGapMessage("supertonic", "zh")).toBe(
+      "Supertonic doesn't support Chinese",
+    );
+  });
+
+  it("uses D-21's mandated Thai string", () => {
+    expect(languageGapMessage("supertonic", "th")).toBe(
+      "Supertonic doesn't support Thai",
+    );
+  });
+
+  it("returns null for a supported language", () => {
+    expect(languageGapMessage("supertonic", "ja")).toBeNull();
+  });
+
+  it("returns null for every language on google and kokoro", () => {
+    for (const lang of LANGUAGES) {
+      expect(languageGapMessage("google", lang.code)).toBeNull();
+      expect(languageGapMessage("kokoro", lang.code)).toBeNull();
+    }
+  });
+
+  it("appends the Switch to Kokoro sentence for the disabled-Play tooltip", () => {
+    expect(languageGapTooltip("supertonic", "zh")).toBe(
+      "Supertonic doesn't support Chinese. Switch to Kokoro to play.",
+    );
+    expect(languageGapTooltip("supertonic", "th")).toBe(
+      "Supertonic doesn't support Thai. Switch to Kokoro to play.",
+    );
+  });
+
+  it("returns null from the tooltip helper when there is no gap", () => {
+    expect(languageGapTooltip("supertonic", "en")).toBeNull();
+    expect(languageGapTooltip("kokoro", "zh")).toBeNull();
+    expect(languageGapTooltip("google", "th")).toBeNull();
+  });
+
+  it("uses the ASCII apostrophe, not a typographic one", () => {
+    const msg = languageGapMessage("supertonic", "zh")!;
+    expect(msg).toContain("doesn't"); // U+0027
+    expect(msg).not.toContain("’");
+  });
+
+  it("falls back to the raw code for a language with no short name", () => {
+    // Defensive: SHORT_LANGUAGE_NAME only covers the two gap languages today.
+    // A future unsupported code must still produce a sentence, not "undefined".
+    expect(languageGapMessage("supertonic", "xx")).toBe(
+      "Supertonic doesn't support xx",
+    );
   });
 });
