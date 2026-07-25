@@ -111,9 +111,9 @@ Which phases cover which requirements.
 | UI-02 | Phase 2 | Partial (02-04) — the 10 voices are listen-verified (D-17) and land as a flat `SUPERTONIC_VOICES` list with bare-name formatting; **the mapping is INVERTED vs upstream naming — sid 0–4 are Female, sid 5–9 are Male.** `VoiceSelector` wiring is 02-09, per-engine voice memory is 02-14 |
 | UI-03 | Phase 2 | Partial (02-01) — `SPEED_OPTIONS`/`clampSpeedForEngine` (0.7 floor) land unit-tested; `SpeedSelector` wiring is 02-10 |
 | UI-04 | Phase 2 | Partial (02-01) — gap predicate + `SHORT_LANGUAGE_NAME` copy land unit-tested; `QualityIndicator` strip is 02-10 |
-| UI-05 | Phase 2 | Pending |
-| STATE-01 | Phase 2 | Partial (02-01) — `migrateAppState` is pure, total and unit-tested against 47 cases; wiring into `persist` (`version: 2` + `migrate`) is 02-07 |
-| STATE-02 | Phase 2 | Pending |
+| UI-05 | Phase 2 | Partial (02-07) — `selectedVoices` is now `Record<EngineId, Record<lang, voice>>` and `setSelectedVoiceForLanguage` writes only the active engine's bucket, so a Kokoro and a Supertonic choice for the same language provably coexist. D-20's carry-over (`lastSupertonicVoice` + `getVoiceFor`) lands with it. `VoiceSelector` still reads the old flat map — 02-09 wires the read/write path and 02-12 the engine-switch effect |
+| STATE-01 | Phase 2 | Partial (02-01, 02-07) — `migrateAppState` is pure, total and unit-tested against 47 cases (02-01); 02-07 wires it into `persist` as `version: 2` + `migrate` with an `onRehydrateStorage` error logger, and proves the whole path end to end: a byte-accurate v1.0 payload (`"version":0`, `engine: "offline"`, flat voice map) rehydrates to `engine: "kokoro"` with the old entries in **both** the `google` and `kokoro` buckets, and the write-back reads `"version":2`. The manual real-app upgrade run is 02-14 |
+| STATE-02 | Phase 2 | Partial (02-07) — `partialize` persists `selectedLanguage`, `speeds`, the nested `selectedVoices`, `lastSupertonicVoice` and `engine`, and excludes every download field so a live download cannot survive a restart as a phantom. A set → capture → reset → `persist.rehydrate()` round-trip asserts engine, both voice buckets, the D-20 seed and speed all return. Not yet user-observable: the components that write through this path are 02-09/02-10/02-12 |
 | QUAL-01 | Phase 3 | Pending |
 | QUAL-02 | Phase 3 | Pending |
 | LIC-01 | Phase 4 | Pending |

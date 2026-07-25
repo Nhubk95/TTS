@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Supertonic Engine
 status: unknown
-stopped_at: Completed 02-06-PLAN.md
-last_updated: "2026-07-25T14:11:14.671Z"
+stopped_at: Completed 02-07-PLAN.md
+last_updated: "2026-07-25T14:27:29.460Z"
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 15
-  completed_plans: 7
+  completed_plans: 8
 ---
 
 # Project State
@@ -24,7 +24,7 @@ See: .planning/PROJECT.md (updated 2026-05-16)
 ## Current Position
 
 Phase: 02 (engine-management-model-manager) — EXECUTING
-Plan: 7 of 14
+Plan: 8 of 14
 
 ## Completed Milestones
 
@@ -63,6 +63,7 @@ Plan: 7 of 14
 | Phase 02 P04 | 20min | 3 tasks | 4 files |
 | Phase 02 P05 | 12min | 3 tasks | 3 files |
 | Phase 02 P06 | 17min | 3 tasks | 9 files |
+| Phase 02 P07 | 13min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -114,6 +115,12 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 - [Phase 02]: 02-06: the plan's silent-no-audio premise was wrong — omitting Supertonic's extra.lang silently renders as English rather than returning None (measured); the fix is unchanged, the regression test was renamed to assert the truth
 - [Phase 02]: 02-06: num_steps 5 vs 8 carries no duration/latency signal — D-16's streaming threshold (02-13) still needs an in-app measurement
 - [Phase 02]: 02-06: the spike facade is deliberately kept while the test_supertonic command is retired — it is the regression-harness surface for this refactor
+- [Phase 02]: 02-07: appStore persist is wired to version 2 + migrateAppState with an onRehydrateStorage error logger; a v1.0 payload (version 0, engine offline) now provably rehydrates to engine kokoro with the flat voice map in BOTH the google and kokoro buckets
+- [Phase 02]: 02-07: the download slice lives in appStore but is excluded from partialize on purpose — a live download must not survive a restart as a phantom; Model Manager re-derives truth from disk via model_status
+- [Phase 02]: 02-07: getVoiceFor(engine, lang) returns undefined for 'nothing remembered' so the first-in-list fallback and every voice catalogue stay in the components; the store imports no catalogue
+- [Phase 02]: 02-07: only setEngine and setSelectedLanguage clamp speed, each for the one language in view (D-30); setSpeedForLanguage stays unclamped write-through so a legitimate Kokoro 0.5 is never rewritten — do not add a third clamp site in 02-10
+- [Phase 02]: 02-07: tsc --noEmit is now deliberately RED (10 errors in EngineSelector, QualityIndicator, VoiceSelector x5, useTts x3) — all are retired 'offline' literals or flat-map indexing; the verbatim punch list is in 02-07-SUMMARY.md and is owned by 02-09/02-10/02-11/02-12. SpeedSelector does NOT error despite the plan predicting it
+- [Phase 02]: 02-07: zustand writes the migrated payload back to storage during rehydration itself, so a v1.0 user's localStorage is v2 before they click anything — 02-14's manual upgrade test gets one shot per installed payload and must reinstall the fixture via devtools to re-run
 
 ### Blockers/Concerns
 
@@ -132,6 +139,6 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 
 ## Session Continuity
 
-Last session: 2026-07-25T14:11:14.667Z
-Stopped at: Completed 02-06-PLAN.md
+Last session: 2026-07-25T14:27:29.457Z
+Stopped at: Completed 02-07-PLAN.md
 Resume: run `/gsd:plan-phase 1` to break down the sherpa-onnx Supertonic Integration Spike
