@@ -31,7 +31,10 @@ impl TtsEngineState {
 }
 
 /// Resolve the Kokoro model directory from Tauri's resource path.
-fn get_model_dir(app: &AppHandle) -> Result<PathBuf, String> {
+///
+/// `pub(crate)` so the lazy loader (plan 02-06) can resolve the directory without
+/// going through [`init_engine`].
+pub(crate) fn get_model_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let resource_dir = app
         .path()
         .resource_dir()
@@ -41,7 +44,7 @@ fn get_model_dir(app: &AppHandle) -> Result<PathBuf, String> {
 
     // In production builds, Tauri bundles resources relative to the resource dir.
     // On Windows NSIS/MSI installs, the resource dir is typically next to the exe.
-    let model_dir = resource_dir.join("models").join("kokoro-multi-lang-v1_0");
+    let model_dir = resource_dir.join("models").join(KOKORO_MODEL_DIRNAME);
 
     if model_dir.exists() {
         eprintln!("Model dir found at: {}", model_dir.display());
@@ -49,7 +52,7 @@ fn get_model_dir(app: &AppHandle) -> Result<PathBuf, String> {
     }
 
     // Fallback: check if models are directly in resource_dir (flat bundle)
-    let flat_model_dir = resource_dir.join("kokoro-multi-lang-v1_0");
+    let flat_model_dir = resource_dir.join(KOKORO_MODEL_DIRNAME);
     if flat_model_dir.exists() {
         eprintln!("Model dir found (flat) at: {}", flat_model_dir.display());
         return Ok(flat_model_dir);
@@ -58,7 +61,7 @@ fn get_model_dir(app: &AppHandle) -> Result<PathBuf, String> {
     // Fallback: check next to the executable
     if let Ok(exe_path) = std::env::current_exe() {
         if let Some(exe_dir) = exe_path.parent() {
-            let exe_model_dir = exe_dir.join("models").join("kokoro-multi-lang-v1_0");
+            let exe_model_dir = exe_dir.join("models").join(KOKORO_MODEL_DIRNAME);
             if exe_model_dir.exists() {
                 eprintln!("Model dir found (exe-relative) at: {}", exe_model_dir.display());
                 return Ok(exe_model_dir);
@@ -78,24 +81,13 @@ fn get_model_dir(app: &AppHandle) -> Result<PathBuf, String> {
 /// Kept public and `AppHandle`-free so the lazy-load path (ENG-05) and the headless
 /// harness both drive the exact same construction. Mirrors
 /// `supertonic::init_engine_from_dir`.
-pub fn init_kokoro_from_dir(_model_dir: PathBuf) -> Result<OfflineTts, String> {
-    unimplemented!("Task 2 GREEN")
-}
-
-/// Initialize the sherpa-onnx Kokoro TTS engine.
-///
-/// Loads model files from the bundled resource directory. Call once during
-/// app startup via the Tauri `setup` hook.
-pub fn init_engine(app: &AppHandle) -> Result<TtsEngineState, String> {
-    let model_dir = get_model_dir(app)?;
-
-    // Verify the critical model file exists before attempting to load
-    let model_path = model_dir.join("model.onnx");
-    if !model_path.exists() {
-        return Err(format!(
-            "Offline speech model not found at {}. The app may need to be reinstalled.",
-            model_path.display()
-        ));
+pub fn init_kokoro_from_dir(model_dir: PathBuf) -> Result<OfflineTts, String> {
+    // Verify the critical model files exist before attempting to load
+    for name in KOKORO_REQUIRED_FILES {
+        let p = model_dir.join(name);
+        if !p.exists() {
+            return Err(format!("Missing Kokoro model file: {}", p.display()));
+        }
     }
 
     eprintln!("Initializing offline TTS engine from: {}", model_dir.display());
@@ -150,8 +142,19 @@ pub fn init_engine(app: &AppHandle) -> Result<TtsEngineState, String> {
         engine.num_speakers()
     );
 
+    Ok(engine)
+}
+
+/// Initialize the sherpa-onnx Kokoro TTS engine.
+///
+/// Thin `AppHandle`-bound wrapper over [`init_kokoro_from_dir`]. Retained until
+/// plan 02-06 moves the app onto `OfflineEngineSlot`; `lib.rs`, `commands/tts.rs`
+/// and the `spike` facade still call it.
+pub fn init_engine(app: &AppHandle) -> Result<TtsEngineState, String> {
+    let model_dir = get_model_dir(app)?;
+    let tts = init_kokoro_from_dir(model_dir)?;
     Ok(TtsEngineState {
-        engine: Arc::new(Mutex::new(Some(engine))),
+        engine: Arc::new(Mutex::new(Some(tts))),
     })
 }
 
