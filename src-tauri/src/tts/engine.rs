@@ -16,16 +16,27 @@ pub enum EngineId {
 }
 
 impl EngineId {
-    pub fn parse(_s: &str) -> Result<Self, String> {
-        unimplemented!("Task 1 GREEN")
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s {
+            "google" => Ok(Self::Google),
+            // Accept the legacy v1.0 literal so a stale webview can never hard-fail
+            // against a migrated backend (STATE-01 renames it to "kokoro").
+            "kokoro" | "offline" => Ok(Self::Kokoro),
+            "supertonic" => Ok(Self::Supertonic),
+            other => Err(format!("Unknown engine: {other}")),
+        }
     }
 
     pub fn is_offline(self) -> bool {
-        unimplemented!("Task 1 GREEN")
+        !matches!(self, Self::Google)
     }
 
     pub fn as_str(self) -> &'static str {
-        unimplemented!("Task 1 GREEN")
+        match self {
+            Self::Google => "google",
+            Self::Kokoro => "kokoro",
+            Self::Supertonic => "supertonic",
+        }
     }
 }
 
@@ -44,22 +55,41 @@ pub struct OfflineEngineSlot {
 
 impl OfflineEngineSlot {
     pub fn empty() -> Self {
-        unimplemented!("Task 1 GREEN")
+        Self {
+            current: Mutex::new(None),
+        }
     }
 
     /// D-11: release whatever is resident. Idempotent. Survives a poisoned lock.
     pub fn release(&self) {
-        unimplemented!("Task 1 GREEN")
+        // A poisoned mutex must still be releasable — otherwise one panicking
+        // synthesis permanently strands ~280 MB. Every lock site in this file
+        // therefore recovers the guard with `into_inner()` instead of unwrapping.
+        let mut g = self.current.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(e) = g.take() {
+            eprintln!("Releasing offline engine: {:?}", e.id);
+            drop(e); // Drop -> SherpaOnnxDestroyOfflineTts
+        }
     }
 
     pub fn resident(&self) -> Option<EngineId> {
-        unimplemented!("Task 1 GREEN")
+        let g = self.current.lock().unwrap_or_else(|e| e.into_inner());
+        g.as_ref().map(|e| e.id)
     }
 
     /// Replace the resident engine. Releases the previous one FIRST, so two
     /// engines are never live simultaneously.
-    pub fn install(&self, _engine: LoadedEngine) {
-        unimplemented!("Task 1 GREEN")
+    pub fn install(&self, engine: LoadedEngine) {
+        let mut g = self.current.lock().unwrap_or_else(|e| e.into_inner());
+        // Explicit take + drop so the outgoing engine's `Drop` runs BEFORE the
+        // incoming one is stored — never two live engines, not even momentarily.
+        let previous = g.take();
+        if let Some(p) = &previous {
+            eprintln!("Releasing offline engine: {:?}", p.id);
+        }
+        drop(previous);
+        eprintln!("Installing offline engine: {:?}", engine.id);
+        *g = Some(engine);
     }
 }
 
