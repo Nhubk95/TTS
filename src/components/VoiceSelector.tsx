@@ -1,6 +1,7 @@
 import { useAppStore } from "@/stores/appStore";
 import { getLanguage } from "@/lib/languages";
-import { getOfflineVoices, formatOfflineVoiceName } from "@/lib/offlineVoices";
+import { getVoicesFor, formatVoiceName } from "@/lib/offlineVoices";
+import { isOfflineEngine } from "@/lib/engines";
 import {
   Select,
   SelectContent,
@@ -15,15 +16,33 @@ import {
 } from "@/components/ui/tooltip";
 import { useMemo, useEffect } from "react";
 
-export function VoiceSelector() {
+interface VoiceSelectorProps {
+  /**
+   * UI-SPEC "Empty / disabled states": when Supertonic is active but its model is
+   * not on disk, the control reads `—` and explains itself. Defaults to `true`
+   * because the state is only transiently reachable — the engine selector does not
+   * commit to Supertonic until install succeeds (D-01). Plan 02-12 passes the real
+   * value.
+   */
+  modelInstalled?: boolean;
+}
+
+export function VoiceSelector({ modelInstalled = true }: VoiceSelectorProps) {
+  const engine = useAppStore((s) => s.engine);
   const selectedLanguage = useAppStore((s) => s.selectedLanguage);
   const cachedVoicesList = useAppStore((s) => s.cachedVoicesList);
-  const selectedVoices = useAppStore((s) => s.selectedVoices);
-  const setSelectedVoiceForLanguage = useAppStore((s) => s.setSelectedVoiceForLanguage);
   const hasApiKey = useAppStore((s) => s.hasApiKey);
-  const engine = useAppStore((s) => s.engine);
+  const getVoiceFor = useAppStore((s) => s.getVoiceFor);
+  const setSelectedVoiceForLanguage = useAppStore((s) => s.setSelectedVoiceForLanguage);
+  // `getVoiceFor` reads through the store's `get()`, so its identity is stable and
+  // subscribing to it alone would NOT re-render this component when the remembered
+  // voice changes. These two subscriptions are what make the read reactive; the
+  // read itself still goes through `getVoiceFor` so D-20's carry-over lives in one
+  // place (the store) rather than being reimplemented here.
+  const selectedVoices = useAppStore((s) => s.selectedVoices);
+  const lastSupertonicVoice = useAppStore((s) => s.lastSupertonicVoice);
 
-  const isOffline = engine === "offline";
+  const isOffline = isOfflineEngine(engine);
   const langConfig = getLanguage(selectedLanguage);
   const langCode = langConfig?.code ?? "";
 
@@ -35,55 +54,85 @@ export function VoiceSelector() {
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [selectedLanguage, cachedVoicesList, langConfig]);
 
-  // Offline voices: from bundled JSON config
+  // Offline voices: Kokoro's per-language JSON or Supertonic's language-independent
+  // ten (D-18). `getVoicesFor` returns [] for Google, so this is inert there.
   const offlineVoices = useMemo(() => {
-    return getOfflineVoices(langCode);
-  }, [langCode]);
+    return getVoicesFor(engine, langCode);
+  }, [engine, langCode]);
 
   const defaultVoice = langConfig ? langConfig.defaultVoice : "";
 
-  // Auto-select first offline voice when switching to offline engine
+  // D-20 read path. `getVoiceFor` already falls back to `lastSupertonicVoice` for
+  // Supertonic; `isValidOfflineVoice` then corrects a carried-over id that is not in
+  // the current list, and the component supplies the first-in-list fallback.
+  const rememberedOfflineVoice = isOffline
+    ? getVoiceFor(engine, selectedLanguage)
+    : undefined;
+  const isValidOfflineVoice =
+    rememberedOfflineVoice != null &&
+    offlineVoices.some((v) => String(v.id) === rememberedOfflineVoice);
+
+  // Auto-select a valid voice when the active engine's list does not contain the
+  // remembered id. This is what makes plan 02-01's migration safe: the v1 flat map
+  // was copied into both buckets, so it can hold an id that is invalid for whichever
+  // engine ends up active.
   useEffect(() => {
-    if (isOffline && offlineVoices.length > 0) {
-      const currentSelection = selectedVoices[selectedLanguage];
-      const isValidOfflineVoice = currentSelection != null && offlineVoices.some((v) => String(v.id) === currentSelection);
-      if (!currentSelection || !isValidOfflineVoice) {
-        setSelectedVoiceForLanguage(selectedLanguage, String(offlineVoices[0].id));
-      }
+    if (isOffline && offlineVoices.length > 0 && !isValidOfflineVoice) {
+      setSelectedVoiceForLanguage(selectedLanguage, String(offlineVoices[0].id));
     }
-  }, [isOffline, offlineVoices, selectedLanguage, selectedVoices, setSelectedVoiceForLanguage]);
+  }, [
+    isOffline,
+    offlineVoices,
+    isValidOfflineVoice,
+    selectedLanguage,
+    setSelectedVoiceForLanguage,
+  ]);
 
   // Auto-select first Google voice when switching to Google engine
   useEffect(() => {
     if (!isOffline && googleVoices.length > 0) {
-      const currentSelection = selectedVoices[selectedLanguage];
-      const isValidGoogleVoice = currentSelection != null && googleVoices.some((v) => v.name === currentSelection);
+      const currentSelection = getVoiceFor("google", selectedLanguage);
+      const isValidGoogleVoice =
+        currentSelection != null && googleVoices.some((v) => v.name === currentSelection);
       if (!currentSelection || !isValidGoogleVoice) {
         setSelectedVoiceForLanguage(selectedLanguage, googleVoices[0].name);
       }
     }
-  }, [isOffline, googleVoices, selectedLanguage, setSelectedVoiceForLanguage, selectedVoices]);
+  }, [
+    isOffline,
+    googleVoices,
+    selectedLanguage,
+    getVoiceFor,
+    setSelectedVoiceForLanguage,
+    selectedVoices,
+    lastSupertonicVoice,
+  ]);
 
   if (isOffline) {
-    // Offline voice selector
-    let currentVoice = selectedVoices[selectedLanguage] || (offlineVoices.length > 0 ? String(offlineVoices[0].id) : "");
-    if (currentVoice && !offlineVoices.some((v) => String(v.id) === currentVoice)) {
-      currentVoice = offlineVoices.length > 0 ? String(offlineVoices[0].id) : "";
-    }
-    const isDisabled = offlineVoices.length <= 1;
+    // Offline voice selector (Kokoro + Supertonic)
+    const currentVoice = isValidOfflineVoice
+      ? rememberedOfflineVoice!
+      : offlineVoices.length > 0
+        ? String(offlineVoices[0].id)
+        : "";
+
+    const modelMissing = engine === "supertonic" && modelInstalled === false;
     const hasNoVoices = offlineVoices.length === 0;
+    const isDisabled = modelMissing || offlineVoices.length <= 1;
 
-    const tooltipMessage = hasNoVoices
-      ? "This language is not supported in offline mode. Switch to Google Cloud."
-      : "Only one voice available for this language offline";
+    const tooltipMessage = modelMissing
+      ? "Download Supertonic 3 to choose a voice."
+      : hasNoVoices
+        ? "This language is not supported in offline mode. Switch to Google Cloud."
+        : "Only one voice available for this language offline";
 
-    const displayText = hasNoVoices
-      ? "No offline voices"
-      : offlineVoices.length === 1
-        ? formatOfflineVoiceName(offlineVoices[0])
+    const displayText = modelMissing
+      ? "—"
+      : hasNoVoices
+        ? "No offline voices"
         : (() => {
             const selected = offlineVoices.find((v) => String(v.id) === currentVoice);
-            return selected ? formatOfflineVoiceName(selected) : formatOfflineVoiceName(offlineVoices[0]);
+            return formatVoiceName(engine, selected ?? offlineVoices[0]);
           })();
 
     const selectElement = (
@@ -109,7 +158,7 @@ export function VoiceSelector() {
           {offlineVoices.length > 0 ? (
             offlineVoices.map((voice) => (
               <SelectItem key={voice.id} value={String(voice.id)} className="cursor-pointer text-sm">
-                {formatOfflineVoiceName(voice)}
+                {formatVoiceName(engine, voice)}
               </SelectItem>
             ))
           ) : (
@@ -145,7 +194,7 @@ export function VoiceSelector() {
   }
 
   // Google voice selector (existing behavior)
-  let currentVoice = selectedVoices[selectedLanguage] || defaultVoice;
+  let currentVoice = getVoiceFor("google", selectedLanguage) ?? defaultVoice;
   if (!googleVoices.some((v) => v.name === currentVoice)) {
     currentVoice = googleVoices.length > 0 ? googleVoices[0].name : defaultVoice;
   }

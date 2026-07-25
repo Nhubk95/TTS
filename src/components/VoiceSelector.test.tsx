@@ -50,9 +50,9 @@ const GOOGLE_VOICES: Voice[] = [
   { languageCodes: ["en-US"], name: "en-US-Neural2-D", ssmlGender: "MALE" },
 ];
 
-type StoreOverrides = Parameters<typeof useAppStore.setState>[0];
+type AppStateShape = ReturnType<typeof useAppStore.getState>;
 
-function resetStore(overrides: Record<string, unknown> = {}) {
+function resetStore(overrides: Partial<AppStateShape> = {}) {
   useAppStore.setState({
     text: "",
     selectedLanguage: "en",
@@ -66,7 +66,7 @@ function resetStore(overrides: Record<string, unknown> = {}) {
     cachedVoicesList: [],
     engine: "google",
     ...overrides,
-  } as StoreOverrides);
+  });
 }
 
 function trigger(): HTMLButtonElement {
