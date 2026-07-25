@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Supertonic Engine
 status: unknown
-stopped_at: Completed 02-08-PLAN.md
-last_updated: "2026-07-25T14:45:32.910Z"
+stopped_at: Completed 02-09-PLAN.md
+last_updated: "2026-07-25T15:06:42.859Z"
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 15
-  completed_plans: 9
+  completed_plans: 10
 ---
 
 # Project State
@@ -24,7 +24,7 @@ See: .planning/PROJECT.md (updated 2026-05-16)
 ## Current Position
 
 Phase: 02 (engine-management-model-manager) — EXECUTING
-Plan: 9 of 14
+Plan: 10 of 14
 
 ## Completed Milestones
 
@@ -65,6 +65,7 @@ Plan: 9 of 14
 | Phase 02 P06 | 17min | 3 tasks | 9 files |
 | Phase 02 P07 | 13min | 2 tasks | 3 files |
 | Phase 02 P08 | 9min | 2 tasks | 4 files |
+| Phase 02 P09 | 14min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -126,6 +127,12 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 - [Phase 02]: 02-08: download.rs's extract: prefix maps to UI kind 'integrity', not a sixth kind — an unreadable tarball is indistinguishable from a corrupted download to the user
 - [Phase 02]: 02-08: DownloadCancelState gained in_progress (RAII-cleared) — D-25's two download entry points would otherwise interleave appends on the same .part and fail SHA-256
 - [Phase 02]: 02-08: dead_code warnings 21 -> 1; the survivor is ModelManifest::{id, display_name}, deliberately un-allowed (no Rust consumer until a second model or manifest-driven label exists)
+- [Phase 02]: 02-09: getVoicesFor(engine, lang) is the single accessor over both offline catalogues — Kokoro per-language, Supertonic language-independent (D-18), Google [] (cachedVoicesList owns it); formatVoiceName branches at the dispatcher so formatOfflineVoiceName stays the unconditional Kokoro formatter
+- [Phase 02]: 02-09: VoiceSelector subscribes to selectedVoices + lastSupertonicVoice purely for reactivity while reading through getVoiceFor — the action's identity is stable, so subscribing to it alone would freeze the control after a voice change
+- [Phase 02]: 02-09: D-20's carry-over seed is READ-ONLY in the component — a language seeded from lastSupertonicVoice gets no selectedVoices.supertonic[lang] entry until the user picks explicitly; do not 'fix' this into a write-through in 02-12 without re-reading D-20
+- [Phase 02]: 02-09: @base-ui/react Select does NOT open on click under jsdom (aria-expanded stays false) — it opens on fireEvent.keyDown(trigger, {key:'ArrowDown'}); a disabled Select never opens, so assert its title attribute (TooltipContent renders nothing until opened). 02-10/02-11 can lift the helpers from VoiceSelector.test.tsx
+- [Phase 02]: 02-09: display assertions on voice labels use exact equality, never toHaveTextContent — a substring match would let 'Male 1 (Male)' satisfy an assertion for 'Male 1', i.e. pass against the exact defect D-17/UI-SPEC 5 exist to prevent
+- [Phase 02]: 02-09: tsc --noEmit 10 -> 5 errors; VoiceSelector's 5 punch-list entries are cleared, the survivors are EngineSelector (02-11), QualityIndicator (02-10) and useTts x3 (02-12)
 
 ### Blockers/Concerns
 
@@ -144,6 +151,6 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 
 ## Session Continuity
 
-Last session: 2026-07-25T14:45:32.907Z
-Stopped at: Completed 02-08-PLAN.md
+Last session: 2026-07-25T15:06:25.474Z
+Stopped at: Completed 02-09-PLAN.md
 Resume: run `/gsd:plan-phase 1` to break down the sherpa-onnx Supertonic Integration Spike
