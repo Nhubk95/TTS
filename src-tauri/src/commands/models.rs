@@ -8,11 +8,13 @@
 //!   * translating `download.rs`'s error-prefix contract into a machine-readable `kind`.
 
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use tauri::ipc::Channel;
 use tauri::Manager;
 
+use crate::models::download::{self, InstallPhase};
 use crate::models::manifest::{REQUIRED_FREE_BYTES, SUPERTONIC_3};
 use crate::models::store;
 
@@ -118,18 +120,48 @@ pub fn remove_model(
 /// serde shape exactly (`tag`/`content`, camelCase) so the frontend's discriminated union for
 /// downloads looks identical to the one it already has for streaming synthesis.
 #[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase", tag = "event", content = "data")]
 pub enum DownloadEvent {
-    Progress { downloaded_bytes: u64, total_bytes: u64 },
+    /// D-29: `total_bytes` is the manifest's `archive_bytes` (123 MB transfer), NOT
+    /// `extracted_bytes` (139 MB on disk). Sending bytes rather than a formatted string keeps
+    /// the "55 MB of 123 MB · 45%" line a frontend concern and the numbers a manifest one.
+    #[serde(rename_all = "camelCase")]
+    Progress {
+        downloaded_bytes: u64,
+        total_bytes: u64,
+    },
+    /// D-08's SHA-256 gate. A FIRST mismatch emits nothing at all — the next event the
+    /// dialog sees is a `Progress` restarting from 0, which is exactly what UI-SPEC wants.
     Verifying,
+    /// The gap between the 123 MB transferred and the 139 MB on disk (D-29). Shown as
+    /// `Extracting…` so the interval reads as work rather than as a stall.
     Installing,
+    #[serde(rename_all = "camelCase")]
     Done { bytes_on_disk: u64 },
     /// `kind` is one of "network" | "disk" | "integrity" | "cancelled" | "unknown".
     Failed { kind: String, message: String },
 }
 
 /// D-07. Managed cancel flag, mirroring `streaming::PlaybackAbortState`.
+///
+/// `in_progress` is not part of the cancel mechanism: it exists because D-25 gives the user
+/// TWO download entry points (the first-run prompt and the Settings section) and both `.part`
+/// writes would target the same file. Two interleaved `append` streams produce a tarball that
+/// fails SHA-256, so without this a double click surfaces D-08's "Download was corrupted" for
+/// what is really a UI race.
 pub struct DownloadCancelState {
-    pub flag: Arc<std::sync::atomic::AtomicBool>,
+    pub flag: Arc<AtomicBool>,
+    pub in_progress: Arc<AtomicBool>,
+}
+
+/// Clears `in_progress` on EVERY exit path, including a dropped future — a webview reload
+/// cancels the pending invoke without ever returning from the command.
+struct InProgressGuard(Arc<AtomicBool>);
+
+impl Drop for InProgressGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Relaxed);
+    }
 }
 
 /// Minimum bytes between two `Progress` sends. Named, not inlined, so the emit rate is
@@ -138,8 +170,7 @@ pub(crate) const PROGRESS_MIN_BYTES: u64 = 1024 * 1024;
 
 /// Minimum wall-clock gap between two `Progress` sends, for the slow-connection case where
 /// 1 MiB takes a long time and the UI would otherwise look frozen.
-pub(crate) const PROGRESS_MIN_INTERVAL: std::time::Duration =
-    std::time::Duration::from_millis(250);
+pub(crate) const PROGRESS_MIN_INTERVAL: std::time::Duration = std::time::Duration::from_millis(250);
 
 pub(crate) struct ProgressThrottle {
     last_sent_bytes: u64,
@@ -164,10 +195,106 @@ impl ProgressThrottle {
         }
     }
 
-    /// Returns true when this sample should be emitted.
-    pub(crate) fn should_emit(&mut self, _downloaded: u64, _total: u64) -> bool {
-        unimplemented!("task 2")
+    /// Returns true when this sample should be emitted, and records it if so.
+    ///
+    /// Four ways to pass, in cost order: it has not emitted yet (so the bar leaves 0%
+    /// immediately), the transfer is complete (so the bar reaches 100% even if the last chunk
+    /// is 40 bytes), enough bytes have accumulated, or enough time has passed.
+    pub(crate) fn should_emit(&mut self, downloaded: u64, total: u64) -> bool {
+        let emit = !self.started
+            || (total > 0 && downloaded >= total)
+            || downloaded.saturating_sub(self.last_sent_bytes) >= self.min_bytes
+            || self.last_sent_at.elapsed() >= self.min_interval;
+
+        if emit {
+            self.last_sent_bytes = downloaded;
+            self.last_sent_at = std::time::Instant::now();
+            self.started = true;
+        }
+        emit
     }
+}
+
+/// DL-02 / DL-03 / DL-04. Runs to completion; the invoke promise stays pending for the whole
+/// download, so the frontend controller singleton must own and `.catch()` it (plan 02-10/02-11).
+///
+/// D-02: the download is a background activity. This command does not touch the engine slot and
+/// does not change the active engine — the frontend flips the selector only after `Done`.
+///
+/// D-08: the first SHA-256 mismatch is invisible here by construction. `download_and_install`
+/// swallows it and restarts, so the only thing the channel sees is `Progress` counting up from
+/// 0 again. Nothing in this function needs to know the retry happened.
+#[tauri::command]
+pub async fn start_model_download(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, crate::state::AppState>,
+    cancel_state: tauri::State<'_, DownloadCancelState>,
+    on_event: Channel<DownloadEvent>,
+) -> Result<u64, String> {
+    let dir = supertonic_models_dir(&app)?;
+
+    if cancel_state
+        .in_progress
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        // Deliberately emits NO `Failed` event: the live download owns the UI's progress
+        // state and a second caller must not paint an error over it.
+        return Err("A model download is already in progress".to_string());
+    }
+    let _in_progress = InProgressGuard(Arc::clone(&cancel_state.in_progress));
+
+    // A cancellation from a PREVIOUS run must not abort this one on its first chunk.
+    cancel_state.flag.store(false, Ordering::Relaxed);
+    let cancel = Arc::clone(&cancel_state.flag);
+    // Cheap: `Client` is an Arc internally, so this shares the existing connection pool
+    // rather than building a second one.
+    let client = state.http_client.clone();
+
+    let mut throttle = ProgressThrottle::new();
+    let ch = on_event.clone();
+    let on_phase = move |phase: InstallPhase| match phase {
+        // `on_progress` fires once per TCP read (8–64 KB), which is thousands of callbacks
+        // over 123 MB. The throttle is what stands between that and a janked webview.
+        InstallPhase::Downloading { downloaded, total } => {
+            if throttle.should_emit(downloaded, total) {
+                let _ = ch.send(DownloadEvent::Progress {
+                    downloaded_bytes: downloaded,
+                    total_bytes: total,
+                });
+            }
+        }
+        InstallPhase::Verifying => {
+            let _ = ch.send(DownloadEvent::Verifying);
+        }
+        InstallPhase::Installing => {
+            let _ = ch.send(DownloadEvent::Installing);
+        }
+        InstallPhase::Done { bytes_on_disk } => {
+            let _ = ch.send(DownloadEvent::Done { bytes_on_disk });
+        }
+    };
+
+    match download::download_and_install(&client, &SUPERTONIC_3, &dir, cancel, on_phase).await {
+        // `Done` has already gone down the channel from the phase callback.
+        Ok(bytes) => Ok(bytes),
+        Err(message) => {
+            // Both: the event drives the dialog, and the `Err` means a consumer that only
+            // awaits the promise still learns it failed.
+            let _ = on_event.send(DownloadEvent::Failed {
+                kind: map_failure_kind(&message).to_string(),
+                message: message.clone(),
+            });
+            Err(message)
+        }
+    }
+}
+
+/// D-07: flips the cancel flag. The `.part` file is deliberately KEPT so the next Download
+/// click resumes via HTTP Range and the button can read "Resume (62 MB of 123 MB)".
+#[tauri::command]
+pub fn cancel_model_download(cancel_state: tauri::State<'_, DownloadCancelState>) {
+    cancel_state.flag.store(true, Ordering::Relaxed);
 }
 
 #[cfg(test)]
@@ -284,7 +411,10 @@ mod tests {
 
     #[test]
     fn download_event_installing_serializes_with_no_data() {
-        assert_eq!(json(&DownloadEvent::Installing), r#"{"event":"installing"}"#);
+        assert_eq!(
+            json(&DownloadEvent::Installing),
+            r#"{"event":"installing"}"#
+        );
     }
 
     #[test]
@@ -354,8 +484,14 @@ mod tests {
     fn throttle_always_emits_the_completing_sample() {
         let mut t = ProgressThrottle::with(u64::MAX, Duration::from_secs(3600));
         assert!(t.should_emit(5, 10), "first sample always emits");
-        assert!(!t.should_emit(6, 10), "throttled: no bytes threshold, no time");
-        assert!(t.should_emit(10, 10), "downloaded == total must always emit");
+        assert!(
+            !t.should_emit(6, 10),
+            "throttled: no bytes threshold, no time"
+        );
+        assert!(
+            t.should_emit(10, 10),
+            "downloaded == total must always emit"
+        );
     }
 
     /// The time component is exercised with a zero interval, which is always elapsed —
@@ -364,7 +500,10 @@ mod tests {
     fn throttle_emits_on_the_interval_even_below_the_byte_threshold() {
         let mut t = ProgressThrottle::with(u64::MAX, Duration::ZERO);
         assert!(t.should_emit(1, 1_000_000));
-        assert!(t.should_emit(2, 1_000_000), "a zero interval is always elapsed");
+        assert!(
+            t.should_emit(2, 1_000_000),
+            "a zero interval is always elapsed"
+        );
     }
 
     #[test]

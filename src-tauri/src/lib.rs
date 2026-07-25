@@ -47,6 +47,13 @@ pub fn run() {
             app.manage(PlaybackAbortState {
                 abort_flag: Arc::new(AtomicBool::new(false)),
             });
+
+            // D-07. Two flags, two jobs: `flag` is the cancel signal the download loop polls,
+            // `in_progress` stops D-25's two download entry points racing on the same `.part`.
+            app.manage(commands::models::DownloadCancelState {
+                flag: Arc::new(AtomicBool::new(false)),
+                in_progress: Arc::new(AtomicBool::new(false)),
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -55,6 +62,11 @@ pub fn run() {
             commands::tts::stop_synthesis,
             commands::tts::release_offline_engine,
             commands::tts::get_voices,
+            commands::models::model_status,
+            commands::models::check_model_free_space,
+            commands::models::start_model_download,
+            commands::models::cancel_model_download,
+            commands::models::remove_model,
             commands::settings::test_api_key,
         ])
         .run(tauri::generate_context!())
