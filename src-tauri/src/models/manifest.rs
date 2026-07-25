@@ -1,5 +1,70 @@
 //! Single source of truth for every model number and path (D-29).
-//! Populated in task 2 of plan 02-03.
+//!
+//! There are TWO size figures and they are NOT interchangeable:
+//!   * `archive_bytes`   = 128,774,318 = 123 MB — the TRANSFER size. Used ONLY as the
+//!     progress denominator and in the "Resume (X of 123 MB)" label, so the bar reaches 100%.
+//!   * `extracted_bytes` = 145,316,356 = 139 MB — the DISK size. Used in the Download CTA,
+//!     the prompt body, the Settings detail row, and the removal confirm — everywhere the
+//!     user is told what this costs them to keep.
+//!
+//! Both are measured facts (verified 2026-07-25 against the live endpoint and the extracted
+//! model on disk), and every UI surface derives from here. Nothing downstream may re-state
+//! either number: that is what stops 123 and 139 drifting apart.
+
+/// Everything the downloader, the installer, the status check and the UI need to know
+/// about one downloadable model.
+pub struct ModelManifest {
+    pub id: &'static str,
+    pub display_name: &'static str,
+    pub url: &'static str,
+    pub archive_sha256: &'static str,
+    /// Transfer size — the progress denominator (123 MB). NOT the disk cost.
+    pub archive_bytes: u64,
+    /// Disk size once installed — the CTA / prompt / Settings figure (139 MB).
+    pub extracted_bytes: u64,
+    /// Top-level directory name inside the tarball, and the final install dir name.
+    pub dir_name: &'static str,
+    pub required_files: &'static [&'static str],
+}
+
+impl ModelManifest {
+    /// `<dir_name>.tar.bz2` — the completed archive, and the tail of `url`.
+    pub fn archive_file_name(&self) -> String {
+        format!("{}.tar.bz2", self.dir_name)
+    }
+
+    /// `<dir_name>.tar.bz2.part` — the resume target (D-07).
+    pub fn part_file_name(&self) -> String {
+        format!("{}.part", self.archive_file_name())
+    }
+}
+
+/// The one Supertonic 3 manifest. `url`, `dir_name` and `required_files` are *references*
+/// to the constants `tts::supertonic` already owns — deliberately not copies, so changing
+/// the upstream release in one place moves the manifest with it.
+pub const SUPERTONIC_3: ModelManifest = ModelManifest {
+    id: "supertonic",
+    display_name: "Supertonic 3",
+    url: crate::tts::supertonic::SUPERTONIC_DOWNLOAD_URL,
+    archive_sha256: "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427",
+    archive_bytes: 128_774_318,   // VERIFIED 2026-07-25 (live content-range) = 123 MB
+    extracted_bytes: 145_316_356, // VERIFIED 2026-07-25 (9 files on disk)    = 139 MB
+    dir_name: crate::tts::supertonic::SUPERTONIC_MODEL_DIRNAME,
+    required_files: crate::tts::supertonic::SUPERTONIC_REQUIRED_FILES,
+};
+
+/// D-06 precheck: archive + extracted + headroom. The measured install peak (both present
+/// at once) is 274,090,674 bytes; 300 MiB leaves ~40 MB of headroom.
+pub const REQUIRED_FREE_BYTES: u64 = 300 * 1024 * 1024;
+
+/// The ONE formatter for every size shown to the user.
+///
+/// Binary MB (bytes / 1024 / 1024), rounded to the nearest integer, so
+/// 128,774,318 -> 123 and 145,316,356 -> 139. Decimal 10^6 would render 129 and 145
+/// and break parity with every figure already written down in CONTEXT and UI-SPEC.
+pub fn format_mb(bytes: u64) -> u64 {
+    (bytes as f64 / 1024.0 / 1024.0).round() as u64
+}
 
 #[cfg(test)]
 mod tests {
@@ -54,8 +119,10 @@ mod tests {
             SUPERTONIC_3.dir_name,
             crate::tts::supertonic::SUPERTONIC_MODEL_DIRNAME
         );
-        assert_eq!(SUPERTONIC_3.dir_name.len(), 43);
         assert!(SUPERTONIC_3.dir_name.starts_with("sherpa-onnx-supertonic-3-tts-int8-"));
+        // No trailing separator, no extension — it is a bare directory name.
+        assert!(!SUPERTONIC_3.dir_name.ends_with('/'));
+        assert!(!SUPERTONIC_3.dir_name.contains(".tar"));
     }
 
     #[test]
