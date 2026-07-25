@@ -221,3 +221,198 @@ mod tests {
         assert_eq!(slot.resident(), None);
     }
 }
+
+/// Real-engine lifecycle probe (D-28 early signal).
+///
+/// Lives inside the crate rather than in `tests/` on purpose: an integration-test
+/// binary would need the `pub mod spike` facade in `lib.rs` extended, and plan 02-03
+/// owns that file in this wave.
+#[cfg(test)]
+mod rss_probe {
+    use super::*;
+    use std::path::PathBuf;
+    use std::process::Command;
+
+    /// Resident set size of THIS test process in MB. Copied from
+    /// `tests/supertonic_spike.rs` — this is the cargo test binary, NOT the Tauri
+    /// GUI app (no WebView, no Tauri runtime). D-28's real measurement is the GUI
+    /// one in plan 02-12; this probe exists to answer, early, whether ONNX
+    /// Runtime's arena returns memory AT ALL.
+    fn rss_mb() -> f64 {
+        let pid = std::process::id().to_string();
+        let out = Command::new("ps")
+            .args(["-o", "rss=", "-p", &pid])
+            .output()
+            .expect("ps must be available on macOS");
+        String::from_utf8_lossy(&out.stdout)
+            .trim()
+            .parse::<f64>()
+            .map(|kb| kb / 1024.0)
+            .unwrap_or(-1.0)
+    }
+
+    fn kokoro_dir() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("models")
+            .join(crate::tts::offline::KOKORO_MODEL_DIRNAME)
+    }
+
+    fn supertonic_dir() -> PathBuf {
+        let home = std::env::var("HOME").expect("HOME must be set");
+        crate::tts::supertonic::supertonic_model_dir_from_app_data(
+            PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join("com.tts.app"),
+        )
+    }
+
+    fn load_kokoro() -> LoadedEngine {
+        let dir = kokoro_dir();
+        assert!(
+            dir.is_dir(),
+            "Kokoro model dir missing at {}. It ships in-repo under src-tauri/models/ — \
+             restore it before running this probe.",
+            dir.display(),
+        );
+        let tts = crate::tts::offline::init_kokoro_from_dir(dir)
+            .unwrap_or_else(|e| panic!("Kokoro init_kokoro_from_dir failed: {e}"));
+        let sample_rate = tts.sample_rate() as u32;
+        LoadedEngine {
+            id: EngineId::Kokoro,
+            tts,
+            sample_rate,
+        }
+    }
+
+    fn load_supertonic() -> LoadedEngine {
+        let dir = supertonic_dir();
+        assert!(
+            dir.is_dir(),
+            "Supertonic model dir missing at {}. Install the model (Phase 1 Task 0.3) \
+             before running this probe.",
+            dir.display(),
+        );
+        let state = crate::tts::supertonic::init_engine_from_dir(dir)
+            .unwrap_or_else(|e| panic!("Supertonic init_engine_from_dir failed: {e}"));
+        let tts = state
+            .engine
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+            .expect("engine present");
+        let sample_rate = tts.sample_rate() as u32;
+        LoadedEngine {
+            id: EngineId::Supertonic,
+            tts,
+            sample_rate,
+        }
+    }
+
+    /// D-28 EARLY SIGNAL (headless).
+    ///
+    /// Loads Kokoro, releases it, loads Supertonic, releases it, loads Kokoro
+    /// again, and prints process RSS at seven points.
+    ///
+    /// Assertions are STRUCTURAL ONLY — residency transitions and no panic. No RSS
+    /// threshold is asserted: those are machine-dependent and D-28 explicitly
+    /// rejected an automated memory gate. The numbers are printed and recorded,
+    /// not gated.
+    ///
+    /// Run: cd src-tauri && cargo test --lib rss_probe -- --ignored --nocapture --test-threads=1
+    #[test]
+    #[ignore = "requires both models on disk; measures process RSS"]
+    fn kokoro_supertonic_kokoro_round_trip_rss() {
+        let slot = OfflineEngineSlot::empty();
+
+        // Deltas are all relative to the run's baseline, so the round trip can be
+        // read straight down the column.
+        let baseline = rss_mb();
+        eprintln!("[rss] baseline = {:.1} MB (delta {:.1})", baseline, 0.0);
+
+        slot.install(load_kokoro());
+        let after_kokoro_1 = rss_mb();
+        eprintln!(
+            "[rss] after_kokoro_1 = {:.1} MB (delta {:.1})",
+            after_kokoro_1,
+            after_kokoro_1 - baseline
+        );
+        assert_eq!(slot.resident(), Some(EngineId::Kokoro));
+
+        slot.release();
+        let after_release_1 = rss_mb();
+        eprintln!(
+            "[rss] after_release_1 = {:.1} MB (delta {:.1})",
+            after_release_1,
+            after_release_1 - baseline
+        );
+
+        slot.install(load_supertonic());
+        let after_supertonic = rss_mb();
+        eprintln!(
+            "[rss] after_supertonic = {:.1} MB (delta {:.1})",
+            after_supertonic,
+            after_supertonic - baseline
+        );
+        assert_eq!(slot.resident(), Some(EngineId::Supertonic));
+
+        slot.release();
+        let after_release_2 = rss_mb();
+        eprintln!(
+            "[rss] after_release_2 = {:.1} MB (delta {:.1})",
+            after_release_2,
+            after_release_2 - baseline
+        );
+
+        slot.install(load_kokoro());
+        let after_kokoro_2 = rss_mb();
+        eprintln!(
+            "[rss] after_kokoro_2 = {:.1} MB (delta {:.1})",
+            after_kokoro_2,
+            after_kokoro_2 - baseline
+        );
+        assert_eq!(slot.resident(), Some(EngineId::Kokoro));
+
+        slot.release();
+        let final_mb = rss_mb();
+        eprintln!(
+            "[rss] final = {:.1} MB (delta {:.1})",
+            final_mb,
+            final_mb - baseline
+        );
+        assert_eq!(slot.resident(), None);
+
+        let summary = serde_json::json!({
+            "baseline_mb": baseline,
+            "after_kokoro_1_mb": after_kokoro_1,
+            "after_release_1_mb": after_release_1,
+            "after_supertonic_mb": after_supertonic,
+            "after_release_2_mb": after_release_2,
+            "after_kokoro_2_mb": after_kokoro_2,
+            "final_mb": final_mb,
+        });
+        std::fs::write(
+            "/tmp/engine-lifecycle-rss.json",
+            serde_json::to_string_pretty(&summary).expect("summary must serialize"),
+        )
+        .expect("must be able to write /tmp/engine-lifecycle-rss.json");
+        eprintln!("[out] wrote /tmp/engine-lifecycle-rss.json");
+    }
+
+    /// The real-engine complement to the `OfflineTts`-free unit tests: installing
+    /// over an occupied slot leaves exactly one resident, the new one.
+    #[test]
+    #[ignore = "requires both models on disk"]
+    fn slot_never_holds_two_engines() {
+        let slot = OfflineEngineSlot::empty();
+
+        slot.install(load_kokoro());
+        assert_eq!(slot.resident(), Some(EngineId::Kokoro));
+
+        slot.install(load_supertonic());
+        assert_eq!(slot.resident(), Some(EngineId::Supertonic));
+
+        slot.release();
+        assert_eq!(slot.resident(), None);
+    }
+}
