@@ -185,9 +185,11 @@ describe("start", () => {
 
     expect(startModelDownload).toHaveBeenCalledTimes(1);
     expect(download().downloadState).toBe("downloading");
+    expect(modelManager.isRunning()).toBe(true);
 
     settle(145_316_356);
     await flush();
+    expect(modelManager.isRunning()).toBe(false);
   });
 
   it("routes channel messages through handleEvent", async () => {

@@ -46,6 +46,34 @@
     --radius-2xl: calc(var(--radius) * 1.8);
     --radius-3xl: calc(var(--radius) * 2.2);
     --radius-4xl: calc(var(--radius) * 2.6);
+    /* Model-download progress bar, indeterminate mode (UI-SPEC §2): a 30%-wide fill
+       translating across the track. Declared here so `animate-progress-indeterminate`
+       resolves under Tailwind 4's theme-driven animation utilities. */
+    --animate-progress-indeterminate: progress-indeterminate 1.2s linear infinite;
+}
+
+@keyframes progress-indeterminate {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(433%);
+    }
+}
+
+/* UI-SPEC §2 Motion: reduced motion disables BOTH the determinate width transition and
+   the indeterminate translation. The indeterminate bar becomes a static full-width
+   muted fill rather than vanishing, so "work is happening" is still legible. */
+@media (prefers-reduced-motion: reduce) {
+    [data-slot="progress-indicator"] {
+        transition: none;
+        animation: none;
+    }
+
+    [data-slot="progress-indicator"][data-indeterminate] {
+        width: 100%;
+        background-color: color-mix(in oklab, var(--muted-foreground) 20%, transparent);
+    }
 }
 
 :root {
