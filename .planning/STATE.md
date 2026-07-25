@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Supertonic Engine
 status: unknown
-stopped_at: Completed 02-03-PLAN.md
-last_updated: "2026-07-25T12:56:35.283Z"
+stopped_at: Completed 02-04-PLAN.md
+last_updated: "2026-07-25T13:23:12.400Z"
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 15
-  completed_plans: 4
+  completed_plans: 5
 ---
 
 # Project State
@@ -24,7 +24,7 @@ See: .planning/PROJECT.md (updated 2026-05-16)
 ## Current Position
 
 Phase: 02 (engine-management-model-manager) — EXECUTING
-Plan: 4 of 14
+Plan: 5 of 14
 
 ## Completed Milestones
 
@@ -60,6 +60,7 @@ Plan: 4 of 14
 | Phase 02 P01 | 6min | 3 tasks | 6 files |
 | Phase 02 P02 | 32min | 4 tasks | 6 files |
 | Phase 02 P03 | 13min | 3 tasks | 7 files |
+| Phase 02 P04 | 20min | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -101,6 +102,9 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 - [Phase 02]: manifest.rs references crate::tts::supertonic::* for URL/dir_name/required_files rather than consolidating them - supertonic.rs owns upstream release identity, manifest.rs owns the numbers and derived filenames
 - [Phase 02]: Model status is a flat ModelStatusInfo struct, not a tagged enum, so every state carries both D-29 figures; Installed requires all 7 required_files (never dir.exists()) and a .part at or over archive_bytes reports Missing so no unsatisfiable Range is sent
 - [Phase 02]: bzip2 pinned to 0.6 (pure-Rust libbz2-rs-sys 0.2.5) despite Cargo.lock now carrying two bzip2 majors - 0.4 is only a sherpa-onnx-sys build-dep, and 0.6 keeps the shipped binary free of a C toolchain requirement on Windows
+- [Phase 02]: Supertonic sid -> gender is INVERTED vs upstream M1-M5/F1-F5 naming: sid 0-4 are FEMALE, sid 5-9 are MALE (human listen check 2026-07-25, 02-04). Assuming the naive sid 0-4 = male order would have mislabelled all ten voices
+- [Phase 02]: SUPERTONIC_VOICES is ordered by DISPLAY (Male 1..5 then Female 1..5 per UI-SPEC 5) with sid ascending inside each gender block, so array index is never a speaker id - callers must read voice.id
+- [Phase 02]: Supertonic voices render via formatSupertonicVoiceName (bare name); routing them through Kokoro's formatOfflineVoiceName would produce 'Male 1 (Male)' - 02-09 must branch
 
 ### Blockers/Concerns
 
@@ -110,7 +114,7 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 - Carried from v1.0: Epitran sidecar size 50–100 MB may be unacceptable for IPA (v2 concern, not v1.1).
 - ENG-03 'no network calls' is satisfied-by-construction only - no physically-offline run was performed. Phase 2 should close with a firewalled CI job before the claim ships.
 - GUI-app RSS and Kokoro UI playback never measured (GUI session aborted). Phase 2 ENG-05 must measure the real app; Phase 1 has test-process RSS only (~271 MB/engine).
-- sid -> M1-M5/F1-F5 Supertonic voice-name mapping still unresolved; Phase 2 UI-02 must spot-listen to assign names.
+- ~~sid -> M1-M5/F1-F5 Supertonic voice-name mapping still unresolved; Phase 2 UI-02 must spot-listen to assign names.~~ **RESOLVED (02-04):** human listen check found the mapping is the **INVERSE** of upstream's implied order — **sid 0-4 = Female, sid 5-9 = Male** (clean 5/5 split, no ambiguous sid). Verified labels live in `src/lib/supertonicVoices.ts`; re-runnable via `cargo test --test supertonic_voices listen_all_ten_sids -- --ignored --nocapture`.
 - ⚠ **NEW (found by verifier, not disclosed during execution):** the `lib.rs` setup hook now initializes Kokoro **and** Supertonic in the same block, so on any machine with both models present the GUI holds two engines resident from launch (~+280 MB). Plan-conformant and harmless to end users today (missing model falls back to `uninitialized()`), but in direct tension with ENG-05's single-active policy — and it makes the un-measured GUI RSS a worst case rather than a typical one. **Phase 2 must make offline-engine init lazy.**
 
 ### Roadmap Evolution
@@ -119,6 +123,6 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 
 ## Session Continuity
 
-Last session: 2026-07-25T12:56:12.212Z
-Stopped at: Completed 02-03-PLAN.md
+Last session: 2026-07-25T13:23:12.397Z
+Stopped at: Completed 02-04-PLAN.md
 Resume: run `/gsd:plan-phase 1` to break down the sherpa-onnx Supertonic Integration Spike

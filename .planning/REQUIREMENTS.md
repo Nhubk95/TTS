@@ -108,7 +108,7 @@ Which phases cover which requirements.
 | DL-05 | Phase 2 | Partial (02-03) — `remove_model_at` reclaims all four artifact kinds and leaves `read_dir` empty; Settings UI + engine unload are 02-08/02-11 |
 | DL-06 | Phase 2 | Partial (02-03) — AppData path helper + the Pitfall-3 `bundle.resources` invariant hold; 02-05 writes the files |
 | UI-01 | Phase 2 | Pending |
-| UI-02 | Phase 2 | Pending |
+| UI-02 | Phase 2 | Partial (02-04) — the 10 voices are listen-verified (D-17) and land as a flat `SUPERTONIC_VOICES` list with bare-name formatting; **the mapping is INVERTED vs upstream naming — sid 0–4 are Female, sid 5–9 are Male.** `VoiceSelector` wiring is 02-09, per-engine voice memory is 02-14 |
 | UI-03 | Phase 2 | Partial (02-01) — `SPEED_OPTIONS`/`clampSpeedForEngine` (0.7 floor) land unit-tested; `SpeedSelector` wiring is 02-10 |
 | UI-04 | Phase 2 | Partial (02-01) — gap predicate + `SHORT_LANGUAGE_NAME` copy land unit-tested; `QualityIndicator` strip is 02-10 |
 | UI-05 | Phase 2 | Pending |
