@@ -94,7 +94,7 @@ Which phases cover which requirements.
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | ENG-01 | Phase 2 (backend reach proved in Phase 1) | Partial — backend reachable via `test_supertonic`; user-facing selector is Phase 2 |
-| ENG-02 | Phase 2 | Pending |
+| ENG-02 | Phase 2 | Partial (02-01) — `engineSupportsLanguage` + the 7-language table land unit-tested; synthesis dispatch is 02-06, UI is 02-09 |
 | ENG-03 | Phase 1 | Partial — on-device proven; offline (no-network) run outstanding |
 | ENG-04 | Phase 2 | Pending |
 | ENG-05 | Phase 2 | Pending |
@@ -106,10 +106,10 @@ Which phases cover which requirements.
 | DL-06 | Phase 2 | Pending |
 | UI-01 | Phase 2 | Pending |
 | UI-02 | Phase 2 | Pending |
-| UI-03 | Phase 2 | Pending |
-| UI-04 | Phase 2 | Pending |
+| UI-03 | Phase 2 | Partial (02-01) — `SPEED_OPTIONS`/`clampSpeedForEngine` (0.7 floor) land unit-tested; `SpeedSelector` wiring is 02-10 |
+| UI-04 | Phase 2 | Partial (02-01) — gap predicate + `SHORT_LANGUAGE_NAME` copy land unit-tested; `QualityIndicator` strip is 02-10 |
 | UI-05 | Phase 2 | Pending |
-| STATE-01 | Phase 2 | Pending |
+| STATE-01 | Phase 2 | Partial (02-01) — `migrateAppState` is pure, total and unit-tested against 47 cases; wiring into `persist` (`version: 2` + `migrate`) is 02-07 |
 | STATE-02 | Phase 2 | Pending |
 | QUAL-01 | Phase 3 | Pending |
 | QUAL-02 | Phase 3 | Pending |

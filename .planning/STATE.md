@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Supertonic Engine
 status: unknown
-stopped_at: Phase 2 planned — 14 plans in 7 waves, verification passed
-last_updated: "2026-07-25T11:46:13.798Z"
+stopped_at: Completed 02-01-PLAN.md
+last_updated: "2026-07-25T12:07:05.360Z"
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 15
-  completed_plans: 1
+  completed_plans: 2
 ---
 
 # Project State
@@ -19,18 +19,12 @@ progress:
 See: .planning/PROJECT.md (updated 2026-05-16)
 
 **Core value:** Người học ngoại ngữ có thể nghe chính xác cách phát âm của bất kỳ từ, câu hay đoạn văn bản nào — nhanh và đáng tin cậy.
-**Current focus:** Phase 01 complete (go: proceed to Phase 2) — next up: Phase 02 Engine Management + Model Manager
+**Current focus:** Phase 02 — engine-management-model-manager
 
 ## Current Position
 
-Phase: 02
-Plan: Not started
-
-**Phase 1 outcome:** sherpa-onnx 1.13.4 proven to host Supertonic 3 on macOS.
-70/70 voice×language coverage, 50/50 instance reuse with flat latency (Pitfall #2
-closed), 44.1 kHz throughout, ZH/TH fail cleanly without panic, Kokoro
-regression-free. Go/no-go decision: **proceed to Phase 2**; the `ort`-crate
-contingency is dropped. See `01-VERIFICATION.md`.
+Phase: 02 (engine-management-model-manager) — EXECUTING
+Plan: 2 of 14
 
 ## Completed Milestones
 
@@ -63,6 +57,7 @@ contingency is dropped. See `01-VERIFICATION.md`.
 | Phase 03 P01 | 5min | 6 files |
 | Phase 03 P02 | 3min | 10 files |
 | Phase 01 P01 | 95min | 8 tasks | 8 files |
+| Phase 02 P01 | 6min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -92,6 +87,10 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 - [Phase 01]: Supertonic model is ~139 MB (not the ~400 MB researched) - Phase 2 Model Manager sizing must use the real figure
 - [Phase 01]: Engine advertises 31 languages; v1.1 exposing 7 is a product choice, not an engine limit - open question for v1.2
 - [Phase 01]: ⚠ CORRECTION — the LICENSE inside the model tarball is **MIT (sample code)**, NOT OpenRAIL-M (model weights). Phase 4 LIC-01 must fetch OpenRAIL-M from https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE; sourcing it from AppData would ship the wrong license text.
+- [Phase 02]: clampSpeedForEngine is a single-value function, so D-30 (rewrite only the language in view, never sweep all nine) holds by construction
+- [Phase 02]: Zustand migrator gates on version >= 2, not version === 1 — the v1.0 store never set version so the stored literal is 0
+- [Phase 02]: migrateAppState never throws and never returns DEFAULT_PERSISTED_V2 by reference; the v2 path re-derives every field, making it idempotent and dropping unknown slices
+- [Phase 02]: src/lib/engines.ts is the single source of per-engine truth (languages, speed range, streaming threshold, labels); components must not inline these literals
 
 ### Blockers/Concerns
 
@@ -110,6 +109,6 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 
 ## Session Continuity
 
-Last session: 2026-07-25T11:46:13.795Z
-Stopped at: Phase 2 planned — 14 plans in 7 waves, verification passed
+Last session: 2026-07-25T12:06:57.298Z
+Stopped at: Completed 02-01-PLAN.md
 Resume: run `/gsd:plan-phase 1` to break down the sherpa-onnx Supertonic Integration Spike
