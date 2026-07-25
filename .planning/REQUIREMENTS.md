@@ -97,7 +97,7 @@ Which phases cover which requirements.
 | ENG-02 | Phase 2 | Partial (02-01) — `engineSupportsLanguage` + the 7-language table land unit-tested; synthesis dispatch is 02-06, UI is 02-09 |
 | ENG-03 | Phase 1 | Partial — on-device proven; offline (no-network) run outstanding |
 | ENG-04 | Phase 2 | Pending |
-| ENG-05 | Phase 2 | Pending |
+| ENG-05 | Phase 2 | Partial (02-02) — `OfflineEngineSlot` makes single residency structural and is unit- + real-engine-tested; lazy init and release-on-selection are 02-06/02-12, and the GUI RSS measurement (D-28) is 02-14. **Measured caveat:** releasing an engine does not return RSS to the OS (ONNX arena) — ROADMAP SC #4 amended accordingly |
 | DL-01 | Phase 2 | Pending |
 | DL-02 | Phase 2 | Pending |
 | DL-03 | Phase 2 | Pending |

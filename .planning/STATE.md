@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Supertonic Engine
 status: unknown
-stopped_at: Completed 02-01-PLAN.md
-last_updated: "2026-07-25T12:07:05.360Z"
+stopped_at: Completed 02-02-PLAN.md
+last_updated: "2026-07-25T12:25:12.143Z"
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 15
-  completed_plans: 2
+  completed_plans: 3
 ---
 
 # Project State
@@ -24,7 +24,7 @@ See: .planning/PROJECT.md (updated 2026-05-16)
 ## Current Position
 
 Phase: 02 (engine-management-model-manager) — EXECUTING
-Plan: 2 of 14
+Plan: 3 of 14
 
 ## Completed Milestones
 
@@ -58,6 +58,7 @@ Plan: 2 of 14
 | Phase 03 P02 | 3min | 10 files |
 | Phase 01 P01 | 95min | 8 tasks | 8 files |
 | Phase 02 P01 | 6min | 3 tasks | 6 files |
+| Phase 02 P02 | 32min | 4 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -91,6 +92,10 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 - [Phase 02]: Zustand migrator gates on version >= 2, not version === 1 — the v1.0 store never set version so the stored literal is 0
 - [Phase 02]: migrateAppState never throws and never returns DEFAULT_PERSISTED_V2 by reference; the v2 path re-derives every field, making it idempotent and dropping unknown slices
 - [Phase 02]: src/lib/engines.ts is the single source of per-engine truth (languages, speed range, streaming threshold, labels); components must not inline these literals
+- [Phase 02]: ROADMAP SC #4 amended on measured evidence (user decision): narrowed from an RSS ceiling to 'no more than one engine is ever resident, verified structurally, and the measured round-trip RSS is recorded'
+- [Phase 02]: OfflineEngineSlot is the ONLY place an offline engine can be resident; every lock site recovers a poisoned guard via into_inner() so a panicking synthesis can never strand an engine
+- [Phase 02]: Releasing an ONNX engine does NOT return RSS to the OS (Supertonic: 0.06 MB returned; round trip ends at 868-937 MB). ONNX arena allocator, no enable_cpu_mem_arena knob in sherpa-onnx 1.13.4. Subprocess hosting is the only lever - deferred to v1.2
+- [Phase 02]: D-28's GUI RSS measurement is NOT closed by 02-02's headless probe (test binary, no WebView/Tauri runtime) - plan 02-14 still owns it
 
 ### Blockers/Concerns
 
@@ -109,6 +114,6 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 
 ## Session Continuity
 
-Last session: 2026-07-25T12:06:57.298Z
-Stopped at: Completed 02-01-PLAN.md
+Last session: 2026-07-25T12:25:12.140Z
+Stopped at: Completed 02-02-PLAN.md
 Resume: run `/gsd:plan-phase 1` to break down the sherpa-onnx Supertonic Integration Spike
