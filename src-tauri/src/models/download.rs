@@ -144,11 +144,46 @@ pub fn verify_sha256(path: &Path, expected_hex: &str) -> Result<(), String> {
 ///
 /// Deletes the source archive on success, reclaiming its 123 MB. Returns the installed size.
 pub fn install_from_archive(
-    _archive: &Path,
-    _models_dir: &Path,
-    _manifest: &ModelManifest,
+    archive: &Path,
+    models_dir: &Path,
+    manifest: &ModelManifest,
 ) -> Result<u64, String> {
-    unimplemented!("task 2")
+    // Pitfall 6: on a fresh v1.1 install the AppData directory may genuinely not exist yet —
+    // Tauri's path API resolves a path, it does not create one.
+    std::fs::create_dir_all(models_dir).map_err(|e| format!("disk: {e}"))?;
+
+    // Named by pid so a staging dir abandoned by a crashed earlier run is still recognisable —
+    // `store::remove_model_at` matches on the `.staging-` prefix, not on our pid.
+    let staging = models_dir.join(format!(".staging-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&staging);
+    std::fs::create_dir_all(&staging).map_err(|e| format!("disk: {e}"))?;
+
+    let f = File::open(archive).map_err(|e| format!("disk: {e}"))?;
+    // The tarball holds exactly one top-level dir with 9 flat files (verified 2026-07-25).
+    tar::Archive::new(bzip2::read::BzDecoder::new(f))
+        .unpack(&staging)
+        .map_err(|e| {
+            let _ = std::fs::remove_dir_all(&staging);
+            format!("extract: {e}")
+        })?;
+
+    let extracted = staging.join(manifest.dir_name);
+    for name in manifest.required_files {
+        if !extracted.join(name).exists() {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(format!("extract: archive is missing {name}"));
+        }
+    }
+
+    let final_dir = models_dir.join(manifest.dir_name);
+    let _ = std::fs::remove_dir_all(&final_dir);
+    // Same parent -> same volume -> the rename is atomic, so the directory becomes visible
+    // complete or not at all.
+    std::fs::rename(&extracted, &final_dir).map_err(|e| format!("disk: {e}"))?;
+    let _ = std::fs::remove_dir_all(&staging);
+    let _ = std::fs::remove_file(archive);
+
+    crate::models::store::dir_size(&final_dir)
 }
 
 fn hex_lower(bytes: &[u8]) -> String {
