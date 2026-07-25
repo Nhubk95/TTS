@@ -81,3 +81,31 @@ phase close.** User decision, 02-02 checkpoint.
   a file that is about to be fully used. The warnings are accurate — "this is not wired up
   yet" — and they disappear when 02-06 calls the slot from the dispatcher. If any survive
   02-06, that is a real signal worth reading.
+
+## Found during 02-03
+
+### `models/*` adds 13 more `dead_code` warnings until the downloader and commands land
+
+- **Observed:** `cargo build` now emits **19** warnings total — 5 from `engine.rs` (02-02, above)
+  plus 13 new ones for `ModelManifest`, `SUPERTONIC_3`, `REQUIRED_FREE_BYTES`, `format_mb`,
+  `ModelStatusInfo`, `STAGING_PREFIX`, `models_dir_from_app_data`, `model_status_at`, `dir_size`,
+  `remove_model_at`, `ensure_free_space`, `ensure_free_space_with`, and the two
+  `ModelManifest` methods. `cargo test --lib` shows only 1 warning, because the test module
+  exercises everything.
+- **Same call as 02-02, for consistency:** not suppressed. Plan 02-05 consumes `manifest` +
+  `ensure_free_space`; plan 02-08 consumes `model_status_at` / `remove_model_at` / `format_mb`
+  through `commands/models.rs`. Anything still warning after 02-08 is genuinely unreferenced
+  and worth deleting rather than silencing.
+- **Expected trajectory:** 19 → ~5 after 02-06, → 0 after 02-08.
+
+### `Cargo.lock` now carries two `bzip2` majors
+
+- **Observed:** `cargo tree -i bzip2` reports the spec is ambiguous — `bzip2@0.4.4` (a
+  `sherpa-onnx-sys` **build**-dependency, C-backed via `bzip2-sys`) and `bzip2@0.6.1` (this
+  plan's runtime dependency, pure-Rust via `libbz2-rs-sys 0.2.5`).
+- **Why accepted:** the duplication is confined to build time versus run time, and 0.6 is the
+  deliberate choice precisely so the *runtime* path needs no C toolchain on Windows (RESEARCH
+  §Standard Stack). Downgrading to 0.4 to deduplicate would reintroduce `cc`/vendored libbz2
+  into the shipped binary's dependency set.
+- **Related pre-existing debt, unchanged by this plan:** the tree already compiles two `reqwest`
+  majors (0.11.27 + 0.13.2) and two `hyper` majors. RESEARCH recommends noting, not fixing.
