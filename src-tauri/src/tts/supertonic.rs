@@ -135,6 +135,17 @@ impl SupertonicEngineState {
     }
 }
 
+/// Compose the Supertonic model directory from an AppData root (per D-12).
+///
+/// Split out from [`get_supertonic_model_dir`] so headless tests can build the
+/// identical path from a known AppData root without needing an `AppHandle` and
+/// without duplicating the layout string literals.
+pub fn supertonic_model_dir_from_app_data(app_data: PathBuf) -> PathBuf {
+    app_data
+        .join(SUPERTONIC_SUBDIR)
+        .join(SUPERTONIC_MODEL_DIRNAME)
+}
+
 /// Resolve the Supertonic model directory under Tauri's AppData (per D-12).
 /// Returns a clear error pointing the dev at the manual download URL if missing.
 ///
@@ -146,9 +157,7 @@ fn get_supertonic_model_dir(app: &AppHandle) -> Result<PathBuf, String> {
         .app_data_dir()
         .map_err(|e| format!("Failed to resolve AppData directory: {}", e))?;
 
-    let model_dir = app_data
-        .join(SUPERTONIC_SUBDIR)
-        .join(SUPERTONIC_MODEL_DIRNAME);
+    let model_dir = supertonic_model_dir_from_app_data(app_data.clone());
 
     eprintln!("Supertonic model dir: {}", model_dir.display());
 
@@ -173,7 +182,17 @@ fn get_supertonic_model_dir(app: &AppHandle) -> Result<PathBuf, String> {
 /// if any file is missing (the caller can fall back to `uninitialized()`).
 pub fn init_engine(app: &AppHandle) -> Result<SupertonicEngineState, String> {
     let model_dir = get_supertonic_model_dir(app)?;
+    init_engine_from_dir(model_dir)
+}
 
+/// Tauri-free core of [`init_engine`]: build the engine from an already-resolved
+/// model directory.
+///
+/// Kept public and `AppHandle`-free so the headless spike harness
+/// (`tests/supertonic_spike.rs`) exercises the exact same initialization path the
+/// GUI app uses. Phase 2 can also call this directly when the Model Manager has
+/// already resolved a download location.
+pub fn init_engine_from_dir(model_dir: PathBuf) -> Result<SupertonicEngineState, String> {
     // Verify all 7 expected files exist before attempting to load.
     for required in SUPERTONIC_REQUIRED_FILES {
         let p = model_dir.join(required);
@@ -330,7 +349,13 @@ pub fn synth_once(
 pub async fn run_coverage_matrix(
     state: tauri::State<'_, SupertonicEngineState>,
 ) -> Result<TestSupertonicResult, String> {
-    let engine_arc = Arc::clone(&state.engine);
+    run_coverage_matrix_with_engine(Arc::clone(&state.engine)).await
+}
+
+/// Tauri-free core of [`run_coverage_matrix`]. See that function for semantics.
+pub async fn run_coverage_matrix_with_engine(
+    engine_arc: Arc<Mutex<Option<OfflineTts>>>,
+) -> Result<TestSupertonicResult, String> {
     let t_start = Instant::now();
 
     let (coverage, engine_sr, engine_nspk) =
@@ -387,7 +412,13 @@ pub async fn run_coverage_matrix(
 pub async fn run_stress_loop(
     state: tauri::State<'_, SupertonicEngineState>,
 ) -> Result<TestSupertonicResult, String> {
-    let engine_arc = Arc::clone(&state.engine);
+    run_stress_loop_with_engine(Arc::clone(&state.engine)).await
+}
+
+/// Tauri-free core of [`run_stress_loop`]. See that function for semantics.
+pub async fn run_stress_loop_with_engine(
+    engine_arc: Arc<Mutex<Option<OfflineTts>>>,
+) -> Result<TestSupertonicResult, String> {
     let t_start = Instant::now();
 
     let (stress, engine_sr, engine_nspk) =
@@ -481,7 +512,13 @@ pub async fn run_stress_loop(
 pub async fn run_unsupported_probe(
     state: tauri::State<'_, SupertonicEngineState>,
 ) -> Result<TestSupertonicResult, String> {
-    let engine_arc = Arc::clone(&state.engine);
+    run_unsupported_probe_with_engine(Arc::clone(&state.engine)).await
+}
+
+/// Tauri-free core of [`run_unsupported_probe`]. See that function for semantics.
+pub async fn run_unsupported_probe_with_engine(
+    engine_arc: Arc<Mutex<Option<OfflineTts>>>,
+) -> Result<TestSupertonicResult, String> {
     let t_start = Instant::now();
 
     let (unsupported, engine_sr, engine_nspk) =

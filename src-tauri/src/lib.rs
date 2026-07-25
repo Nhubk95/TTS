@@ -2,6 +2,18 @@ mod commands;
 mod state;
 mod tts;
 
+/// Phase 1 spike surface: re-exports the engine internals that the headless
+/// harness in `tests/supertonic_spike.rs` drives, so the spike exercises exactly
+/// the same code path the GUI app uses.
+///
+/// Deliberately a narrow facade rather than `pub mod tts` — publishing the whole
+/// module would also expose `streaming`/`google` internals that Phase 1 must not
+/// touch. Retired together with the `test_supertonic` command in Phase 2 (D-09).
+pub mod spike {
+    pub use crate::tts::offline::pcm_to_wav_bytes;
+    pub use crate::tts::supertonic::*;
+}
+
 use state::AppState;
 use tauri::Manager;
 use crate::tts::offline::TtsEngineState;
