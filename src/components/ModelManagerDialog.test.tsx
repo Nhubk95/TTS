@@ -87,10 +87,12 @@ async function setup(opts: {
   await screen.findByText("Download Supertonic 3");
 }
 
-const primary = () =>
-  screen
-    .getAllByRole("button")
-    .filter((b) => b.getAttribute("data-slot") !== "dialog-close");
+/** The footer's action buttons, in DOM order. base-ui also renders focus guards and the
+ *  dialog's own close control outside the footer, so the query is scoped to it. */
+const footerButtons = () =>
+  Array.from(
+    document.querySelectorAll('[data-slot="dialog-footer"] button')
+  ) as HTMLButtonElement[];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -382,7 +384,7 @@ describe("dialog plumbing", () => {
   it("puts the secondary before the primary in the footer", async () => {
     await setup({});
     await screen.findByRole("button", { name: "Download (139 MB)" });
-    const labels = primary().map((b) => b.textContent);
+    const labels = footerButtons().map((b) => b.textContent);
     expect(labels).toEqual(["Cancel", "Download (139 MB)"]);
   });
 });
