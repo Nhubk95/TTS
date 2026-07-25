@@ -1,0 +1,457 @@
+//! On-demand model download, verification and install (DL-03, DL-04, DL-06).
+//!
+//! Deliberately Tauri-free: no `AppHandle`, no `Channel`, no commands. Plan 02-08 wraps these
+//! functions and owns the IPC. `on_progress` is a plain `FnMut(u64, u64)` so the unit tests can
+//! capture every tick.
+//!
+//! ## Error prefix contract
+//!
+//! Every `Err` returned from this module starts with one of `network:`, `disk:`, `integrity:`,
+//! `extract:`, or is exactly `cancelled`. Plan 02-08 maps those prefixes onto
+//! `DownloadEvent::Failed { kind }` so the UI can tell "check your connection" from
+//! "download was corrupted" — the prefixes are a contract, not cosmetics. Do not reword them
+//! and do not add a sixth without updating 02-08.
+
+use std::fs::{File, OpenOptions};
+use std::io::Write;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+use reqwest::header::{CONTENT_RANGE, RANGE};
+use reqwest::StatusCode;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DownloadOutcome {
+    pub bytes: u64,
+}
+
+/// DL-03. Resume-capable chunked download into `part_path`.
+///
+/// `on_progress` is called raw — once per received chunk. The CALLER throttles (02-08 does,
+/// because thousands of IPC messages over a 123 MB transfer is its own bug).
+pub async fn download_with_range(
+    _client: &reqwest::Client,
+    _url: &str,
+    _part_path: &Path,
+    _expected_total: u64,
+    _cancel: Arc<AtomicBool>,
+    _on_progress: impl FnMut(u64, u64),
+) -> Result<DownloadOutcome, String> {
+    unimplemented!("task 1")
+}
+
+/// DL-04. Streams in 8 KB blocks — constant memory over a 123 MB file.
+pub fn verify_sha256(_path: &Path, _expected_hex: &str) -> Result<(), String> {
+    unimplemented!("task 1")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sha2::{Digest, Sha256};
+    use std::fs;
+    use std::sync::atomic::AtomicBool;
+    use tempfile::TempDir;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpStream;
+
+    // --- the HTTP double --------------------------------------------------
+    //
+    // ~60 lines of `tokio::net::TcpListener` instead of a mock-server dependency. It exists to
+    // control the status line and `Content-Range` header BYTE FOR BYTE, which is the only way to
+    // exercise DL-03's four status branches: a real server will never hand us a `200` in answer
+    // to a `Range` request on demand.
+
+    /// Deterministic body: 0,1,2,...,255,0,1,... `len` bytes long.
+    fn body_of(len: usize) -> Vec<u8> {
+        (0u8..=255).cycle().take(len).collect()
+    }
+
+    fn sha256_hex(bytes: &[u8]) -> String {
+        use std::fmt::Write as _;
+        let digest = Sha256::digest(bytes);
+        digest.iter().fold(String::new(), |mut s, b| {
+            let _ = write!(s, "{b:02x}");
+            s
+        })
+    }
+
+    /// Read the request head and return the value of its `Range` header, if any.
+    async fn read_request_range(stream: &mut TcpStream) -> Option<String> {
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 1024];
+        loop {
+            let n = stream.read(&mut chunk).await.ok()?;
+            if n == 0 {
+                break;
+            }
+            buf.extend_from_slice(&chunk[..n]);
+            if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                break;
+            }
+        }
+        let text = String::from_utf8_lossy(&buf).to_string();
+        text.lines()
+            .find(|l| l.to_ascii_lowercase().starts_with("range:"))
+            .and_then(|l| l.split_once(':'))
+            .map(|(_, v)| v.trim().to_string())
+    }
+
+    async fn write_response(
+        stream: &mut TcpStream,
+        status_line: &str,
+        extra_headers: &[String],
+        body: &[u8],
+    ) {
+        let mut head = String::new();
+        head.push_str(status_line);
+        head.push_str("\r\n");
+        for h in extra_headers {
+            head.push_str(h);
+            head.push_str("\r\n");
+        }
+        // `Connection: close` keeps reqwest's pool from reusing a socket the double has already
+        // finished with — the retry tests need each attempt to be its own accept().
+        head.push_str("Connection: close\r\n");
+        head.push_str(&format!("Content-Length: {}\r\n\r\n", body.len()));
+        // Writes are best-effort: on the Content-Range-mismatch path the client bails out
+        // before reading the body, so a broken pipe here is expected, not a failure.
+        let _ = stream.write_all(head.as_bytes()).await;
+        let _ = stream.write_all(body).await;
+        let _ = stream.flush().await;
+        let _ = stream.shutdown().await;
+    }
+
+    /// Minimal one-shot HTTP/1.1 server. Returns `(base_url, handle)` where the handle yields the
+    /// request's `Range` header value so a test can assert exactly what was sent.
+    async fn spawn_double(
+        status_line: &'static str,
+        extra_headers: Vec<String>,
+        body: Vec<u8>,
+    ) -> (String, tokio::task::JoinHandle<Option<String>>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.ok()?;
+            let range = read_request_range(&mut stream).await;
+            write_response(&mut stream, status_line, &extra_headers, &body).await;
+            range
+        });
+        (format!("http://127.0.0.1:{port}/model.tar.bz2"), handle)
+    }
+
+    fn client() -> reqwest::Client {
+        reqwest::Client::new()
+    }
+
+    fn ok_200() -> &'static str {
+        "HTTP/1.1 200 OK"
+    }
+
+    fn partial_206() -> &'static str {
+        "HTTP/1.1 206 Partial Content"
+    }
+
+    // --- verify_sha256 ----------------------------------------------------
+
+    #[test]
+    fn verify_sha256_on_a_matching_file_is_ok() {
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("blob.bin");
+        let body = body_of(4_096);
+        fs::write(&path, &body).unwrap();
+        assert_eq!(verify_sha256(&path, &sha256_hex(&body)), Ok(()));
+    }
+
+    #[test]
+    fn verify_sha256_with_one_byte_flipped_is_an_integrity_error() {
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("blob.bin");
+        let body = body_of(4_096);
+        let expected = sha256_hex(&body);
+        let mut corrupt = body.clone();
+        corrupt[1_000] ^= 0xFF;
+        fs::write(&path, &corrupt).unwrap();
+
+        let err = verify_sha256(&path, &expected).unwrap_err();
+        assert!(err.starts_with("integrity:"), "got: {err}");
+        assert!(err.contains(&expected), "the error names the expected digest: {err}");
+    }
+
+    #[test]
+    fn verify_sha256_is_case_insensitive_about_the_expected_hex() {
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("blob.bin");
+        let body = body_of(1_024);
+        fs::write(&path, &body).unwrap();
+        assert_eq!(
+            verify_sha256(&path, &sha256_hex(&body).to_uppercase()),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn verify_sha256_on_a_missing_path_is_a_disk_error() {
+        let tmp = TempDir::new().unwrap();
+        let err = verify_sha256(&tmp.path().join("nope.bin"), &sha256_hex(b"x")).unwrap_err();
+        assert!(err.starts_with("disk:"), "got: {err}");
+    }
+
+    // --- download_with_range: the four status branches --------------------
+
+    #[tokio::test]
+    async fn download_fresh_writes_the_whole_body_and_reports_a_final_full_progress_tick() {
+        let tmp = TempDir::new().unwrap();
+        let part = tmp.path().join("model.tar.bz2.part");
+        let body = body_of(1_024);
+        let (url, dbl) = spawn_double(ok_200(), vec![], body.clone()).await;
+
+        let mut progress: Vec<(u64, u64)> = Vec::new();
+        let out = download_with_range(
+            &client(),
+            &url,
+            &part,
+            1_024,
+            Arc::new(AtomicBool::new(false)),
+            |d, t| progress.push((d, t)),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(out.bytes, 1_024);
+        assert_eq!(fs::read(&part).unwrap(), body);
+        assert_eq!(progress.last().copied(), Some((1_024, 1_024)));
+        assert_eq!(dbl.await.unwrap(), None, "a fresh download sends no Range");
+    }
+
+    #[tokio::test]
+    async fn download_resume_appends_from_the_existing_part_offset() {
+        let tmp = TempDir::new().unwrap();
+        let part = tmp.path().join("model.tar.bz2.part");
+        let body = body_of(1_024);
+        fs::write(&part, &body[..512]).unwrap();
+
+        let (url, dbl) = spawn_double(
+            partial_206(),
+            vec![
+                "Content-Range: bytes 512-1023/1024".into(),
+                "Accept-Ranges: bytes".into(),
+            ],
+            body[512..].to_vec(),
+        )
+        .await;
+
+        let out = download_with_range(
+            &client(),
+            &url,
+            &part,
+            1_024,
+            Arc::new(AtomicBool::new(false)),
+            |_, _| {},
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(out.bytes, 1_024, "the outcome counts the resumed prefix too");
+        assert_eq!(
+            fs::read(&part).unwrap(),
+            body,
+            "the resumed file must byte-for-byte equal the original"
+        );
+        assert_eq!(dbl.await.unwrap().as_deref(), Some("bytes=512-"));
+    }
+
+    #[tokio::test]
+    async fn download_range_ignored_200_truncates_the_part_instead_of_appending() {
+        // Pitfall 5: a proxy, captive portal or CDN failover drops the Range header and answers
+        // with a perfectly valid 200 and the FULL body. Appending would leave 1,536 bytes and
+        // surface D-08's "corrupted" copy for a protocol mismatch.
+        let tmp = TempDir::new().unwrap();
+        let part = tmp.path().join("model.tar.bz2.part");
+        let body = body_of(1_024);
+        fs::write(&part, &body[..512]).unwrap();
+
+        let (url, dbl) = spawn_double(ok_200(), vec![], body.clone()).await;
+
+        let out = download_with_range(
+            &client(),
+            &url,
+            &part,
+            1_024,
+            Arc::new(AtomicBool::new(false)),
+            |_, _| {},
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(out.bytes, 1_024);
+        let on_disk = fs::read(&part).unwrap();
+        assert_eq!(on_disk.len(), 1_024, "must be truncated, never 1536");
+        assert_eq!(on_disk, body);
+        assert_eq!(
+            dbl.await.unwrap().as_deref(),
+            Some("bytes=512-"),
+            "the Range WAS sent — the server chose to ignore it"
+        );
+    }
+
+    #[tokio::test]
+    async fn download_416_deletes_the_part_and_errs() {
+        let tmp = TempDir::new().unwrap();
+        let part = tmp.path().join("model.tar.bz2.part");
+        fs::write(&part, body_of(512)).unwrap();
+
+        let (url, _dbl) =
+            spawn_double("HTTP/1.1 416 Range Not Satisfiable", vec![], vec![]).await;
+
+        let err = download_with_range(
+            &client(),
+            &url,
+            &part,
+            1_024,
+            Arc::new(AtomicBool::new(false)),
+            |_, _| {},
+        )
+        .await
+        .unwrap_err();
+
+        assert!(err.starts_with("network:"), "got: {err}");
+        assert!(!part.exists(), "an unsatisfiable partial must be discarded");
+    }
+
+    #[tokio::test]
+    async fn download_oversized_part_is_discarded_and_restarts_from_zero_without_a_range() {
+        let tmp = TempDir::new().unwrap();
+        let part = tmp.path().join("model.tar.bz2.part");
+        fs::write(&part, body_of(2_000)).unwrap(); // > expected_total of 1,024
+
+        let body = body_of(1_024);
+        let (url, dbl) = spawn_double(ok_200(), vec![], body.clone()).await;
+
+        let out = download_with_range(
+            &client(),
+            &url,
+            &part,
+            1_024,
+            Arc::new(AtomicBool::new(false)),
+            |_, _| {},
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(out.bytes, 1_024);
+        assert_eq!(fs::read(&part).unwrap(), body);
+        assert_eq!(
+            dbl.await.unwrap(),
+            None,
+            "no unsatisfiable Range may be sent for a corrupt oversized partial"
+        );
+    }
+
+    #[tokio::test]
+    async fn download_content_range_mismatch_errs_and_leaves_the_part_alone() {
+        let tmp = TempDir::new().unwrap();
+        let part = tmp.path().join("model.tar.bz2.part");
+        fs::write(&part, body_of(512)).unwrap();
+
+        let (url, _dbl) = spawn_double(
+            partial_206(),
+            vec!["Content-Range: bytes 512-999/1000".into()],
+            body_of(488),
+        )
+        .await;
+
+        let err = download_with_range(
+            &client(),
+            &url,
+            &part,
+            1_024,
+            Arc::new(AtomicBool::new(false)),
+            |_, _| {},
+        )
+        .await
+        .unwrap_err();
+
+        assert!(err.contains("1000"), "names the server's total: {err}");
+        assert!(err.contains("1024"), "names the manifest total: {err}");
+        assert_eq!(
+            fs::metadata(&part).unwrap().len(),
+            512,
+            "a disagreeing server is not a reason to throw away good bytes"
+        );
+    }
+
+    #[tokio::test]
+    async fn download_http_500_is_a_network_error_naming_the_status() {
+        let tmp = TempDir::new().unwrap();
+        let part = tmp.path().join("model.tar.bz2.part");
+        let (url, _dbl) =
+            spawn_double("HTTP/1.1 500 Internal Server Error", vec![], vec![]).await;
+
+        let err = download_with_range(
+            &client(),
+            &url,
+            &part,
+            1_024,
+            Arc::new(AtomicBool::new(false)),
+            |_, _| {},
+        )
+        .await
+        .unwrap_err();
+
+        assert!(err.starts_with("network:"), "got: {err}");
+        assert!(err.contains("500"), "got: {err}");
+    }
+
+    #[tokio::test]
+    async fn download_cancelled_keeps_the_part_on_disk() {
+        // D-07: both explicit Cancel and an unexpected quit keep the partial, so the next
+        // Download click reads "Resume (X of 123 MB)".
+        let tmp = TempDir::new().unwrap();
+        let part = tmp.path().join("model.tar.bz2.part");
+        let (url, _dbl) = spawn_double(ok_200(), vec![], body_of(1_024)).await;
+
+        let err = download_with_range(
+            &client(),
+            &url,
+            &part,
+            1_024,
+            Arc::new(AtomicBool::new(true)), // pre-cancelled
+            |_, _| {},
+        )
+        .await
+        .unwrap_err();
+
+        assert_eq!(err, "cancelled");
+        assert!(part.exists(), "D-07 requires the partial to survive a cancel");
+    }
+
+    #[tokio::test]
+    async fn download_progress_is_monotonic_with_a_constant_total() {
+        let tmp = TempDir::new().unwrap();
+        let part = tmp.path().join("model.tar.bz2.part");
+        let body = body_of(300_000); // big enough to arrive as several chunks
+        let (url, _dbl) = spawn_double(ok_200(), vec![], body.clone()).await;
+
+        let mut progress: Vec<(u64, u64)> = Vec::new();
+        download_with_range(
+            &client(),
+            &url,
+            &part,
+            300_000,
+            Arc::new(AtomicBool::new(false)),
+            |d, t| progress.push((d, t)),
+        )
+        .await
+        .unwrap();
+
+        assert!(!progress.is_empty());
+        assert!(
+            progress.windows(2).all(|w| w[0].0 <= w[1].0),
+            "downloaded must never go backwards: {progress:?}"
+        );
+        assert!(progress.iter().all(|(_, t)| *t == 300_000));
+        assert_eq!(progress.last().copied(), Some((300_000, 300_000)));
+    }
+}
