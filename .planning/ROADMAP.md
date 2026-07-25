@@ -19,7 +19,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 ### Phases
 
-- [ ] **Phase 1: sherpa-onnx Supertonic Integration Spike** — Prove sherpa-onnx can host Supertonic in this project on all three platforms before any UI work
+- [x] **Phase 1: sherpa-onnx Supertonic Integration Spike** — Prove sherpa-onnx can host Supertonic in this project on all three platforms before any UI work — **GO: sherpa-onnx proven on macOS** (Windows/Linux deferred to Phase 2 per D-04)
 - [ ] **Phase 2: Engine Management + Model Manager** — On-demand download UX, single-active-engine memory policy, three-way selector, state migration
 - [ ] **Phase 3: Japanese Quality Validation** — A/B harness and native-speaker testing to characterize JA quality vs Kokoro
 - [ ] **Phase 4: Release Preparation** — OpenRAIL-M license compliance, macOS notarization regression check, docs
@@ -38,8 +38,16 @@ Decimal phases appear between their surrounding integers in numeric order.
   5. A written go/no-go decision is committed: either "sherpa-onnx proven, proceed to Phase 2" or "sherpa-onnx blocked, escalate to `ort`-crate contingency and re-scope Phases 2–4" (no third option)
 **Plans**: 1 plan
 
+**Outcome (2026-07-25): GO — proceed to Phase 2.** See `phases/01-supertonic-integration-spike/01-VERIFICATION.md`.
+  - SC #1: **partial** — audibility confirmed by human listen check on macOS; "no network calls" is satisfied-by-construction, no physically-offline run performed. Windows/Linux out of scope per D-04.
+  - SC #2: **pass** — 50/50 calls, latency flat 737 → 738 ms, byte-identical output (macOS only).
+  - SC #3: **pass** — 70/70 across EN/JA/KO/FR/DE/ES/VI; ZH+TH return `None` + `Invalid language` LOGE with no panic.
+  - SC #4: **pass** — 44100 on all 120 generations; the 1 kHz sine-wave method was not used, equivalent per-call rate assertions + the Kokoro 24 kHz in-process contrast were.
+  - SC #5: **pass** — decision committed.
+  - Carried to Phase 2: GUI-app RSS and Kokoro UI playback unmeasured; offline proof outstanding; sid → voice-name mapping unresolved. Model is ~139 MB (not ~400 MB); engine advertises 31 languages, not 7.
+
 Plans:
-- [ ] 01-01-PLAN.md — Bump sherpa-onnx to 1.13.2, add `supertonic.rs` engine module + `test_supertonic` devtools command, run coverage/stress/unsupported spike modes from devtools, commit go/no-go decision in `01-VERIFICATION.md`
+- [x] 01-01-PLAN.md — Bump sherpa-onnx to 1.13.2, add `supertonic.rs` engine module + `test_supertonic` devtools command, run coverage/stress/unsupported spike modes (executed headlessly via `tests/supertonic_spike.rs`), commit go/no-go decision in `01-VERIFICATION.md`
 
 ### Phase 2: Engine Management + Model Manager
 **Goal**: Users can choose Supertonic in the engine selector and have it download, install, persist, and switch safely — without the installer growing, without memory doubling, and without losing their existing v1.0 settings

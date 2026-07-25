@@ -2,15 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Supertonic Engine
-status: "Roadmap created, awaiting `/gsd:plan-phase 1`"
-stopped_at: Phase 1 context gathered
-last_updated: "2026-05-17T00:40:36.956Z"
-last_activity: 2026-05-17 — v1.1 roadmap created (4 phases, 23 requirements mapped)
+status: ready_for_verification
+stopped_at: Completed 01-01-PLAN.md
+last_updated: "2026-07-25T04:43:11.848Z"
 progress:
   total_phases: 4
-  completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
+  completed_phases: 1
+  total_plans: 1
+  completed_plans: 1
 ---
 
 # Project State
@@ -20,15 +19,18 @@ progress:
 See: .planning/PROJECT.md (updated 2026-05-16)
 
 **Core value:** Người học ngoại ngữ có thể nghe chính xác cách phát âm của bất kỳ từ, câu hay đoạn văn bản nào — nhanh và đáng tin cậy.
-**Current focus:** v1.1 Supertonic Engine — adding a third on-device TTS engine (via sherpa-onnx) alongside Google Cloud and Kokoro, with on-demand download UX and dedicated Japanese-quality validation.
+**Current focus:** Phase 01 complete (go: proceed to Phase 2) — next up: Phase 02 Engine Management + Model Manager
 
 ## Current Position
 
-Milestone: v1.1 Supertonic Engine
-Phase: Not started (roadmap ready)
-Plan: —
-Status: Roadmap created, awaiting `/gsd:plan-phase 1`
-Last activity: 2026-05-17 — v1.1 roadmap created (4 phases, 23 requirements mapped)
+Phase: 01 (supertonic-integration-spike) — COMPLETE, ready for verification
+Plan: 1 of 1 complete
+
+**Phase 1 outcome:** sherpa-onnx 1.13.4 proven to host Supertonic 3 on macOS.
+70/70 voice×language coverage, 50/50 instance reuse with flat latency (Pitfall #2
+closed), 44.1 kHz throughout, ZH/TH fail cleanly without panic, Kokoro
+regression-free. Go/no-go decision: **proceed to Phase 2**; the `ort`-crate
+contingency is dropped. See `01-VERIFICATION.md`.
 
 ## Completed Milestones
 
@@ -60,6 +62,7 @@ Last activity: 2026-05-17 — v1.1 roadmap created (4 phases, 23 requirements ma
 | Phase 01 P02 | 1min | 8 files |
 | Phase 03 P01 | 5min | 6 files |
 | Phase 03 P02 | 3min | 10 files |
+| Phase 01 P01 | 95min | 8 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -84,13 +87,21 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 5. **State migration:** Rename `engine: "offline"` → `"kokoro"` + add `"supertonic"`. One-shot Zustand v1 → v2 migrator.
 6. **JA quality claim:** Ship un-claimed in v1.1. Phase 3 validation gates v1.2 JA-default + warning-removal decisions.
 7. **Memory policy:** Single-active offline engine; switching releases the previous one.
+- [Phase 01]: sherpa-onnx 1.13.4 proven to host Supertonic 3 on macOS; ort-crate contingency dropped, Phases 2-4 proceed as roadmapped
+- [Phase 01]: Spike exercised headlessly via cargo test (tests/supertonic_spike.rs) instead of the devtools console; test_supertonic command retained and both paths share identical cores
+- [Phase 01]: Supertonic model is ~139 MB (not the ~400 MB researched) - Phase 2 Model Manager sizing must use the real figure
+- [Phase 01]: Engine advertises 31 languages; v1.1 exposing 7 is a product choice, not an engine limit - open question for v1.2
+- [Phase 01]: OpenRAIL-M LICENSE ships inside the model tarball - Phase 4 LIC-01 can source it from AppData
 
 ### Blockers/Concerns
 
-- Phase 1 is load-bearing: if sherpa-onnx Supertonic does not work in this project on all three platforms, the entire downstream architecture re-scopes around an `ort`-crate contingency.
-- Pitfall #2 (sherpa-onnx `OfflineTts` instance-reuse crash) is a known risk for VITS-family models; Supertonic uses flow-matching so reproduction is uncertain — Phase 1 50-call loop test closes this.
+- ~~Phase 1 is load-bearing: if sherpa-onnx Supertonic does not work, the downstream architecture re-scopes around an `ort`-crate contingency.~~ **RESOLVED (Phase 1):** sherpa-onnx 1.13.4 hosts Supertonic 3 successfully on macOS. Contingency dropped. Windows + Linux remain unverified (D-04 → Phase 2).
+- ~~Pitfall #2 (sherpa-onnx `OfflineTts` instance-reuse crash).~~ **RESOLVED (Phase 1):** did not reproduce — 50 consecutive calls, latency flat 737 → 738 ms, byte-identical output each iteration.
 - Pitfall #4 (JA quality undefined): no published Kokoro-vs-Supertonic benchmark exists; Phase 3 is dedicated to characterizing this, and v1.1 ships no JA "upgrade" claim until Phase 3 evidence supports it.
 - Carried from v1.0: Epitran sidecar size 50–100 MB may be unacceptable for IPA (v2 concern, not v1.1).
+- ENG-03 'no network calls' is satisfied-by-construction only - no physically-offline run was performed. Phase 2 should close with a firewalled CI job before the claim ships.
+- GUI-app RSS and Kokoro UI playback never measured (GUI session aborted). Phase 2 ENG-05 must measure the real app; Phase 1 has test-process RSS only (~271 MB/engine).
+- sid -> M1-M5/F1-F5 Supertonic voice-name mapping still unresolved; Phase 2 UI-02 must spot-listen to assign names.
 
 ### Roadmap Evolution
 
@@ -98,6 +109,6 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 
 ## Session Continuity
 
-Last session: 2026-05-17T00:40:36.953Z
-Stopped at: Phase 1 context gathered
+Last session: 2026-07-25T04:43:11.846Z
+Stopped at: Completed 01-01-PLAN.md
 Resume: run `/gsd:plan-phase 1` to break down the sherpa-onnx Supertonic Integration Spike
