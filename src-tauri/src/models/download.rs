@@ -186,6 +186,43 @@ pub fn install_from_archive(
     crate::models::store::dir_size(&final_dir)
 }
 
+/// Phase of the install, reported to the caller so it can drive the UI states in
+/// UI-SPEC §"Model Manager dialog". Deliberately NOT a Tauri type — plan 02-08 maps these onto
+/// `DownloadEvent` and the `Channel`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallPhase {
+    Downloading { downloaded: u64, total: u64 },
+    Verifying,
+    Installing,
+    Done { bytes_on_disk: u64 },
+}
+
+/// D-06 + D-07 + D-08 orchestration: precheck disk, download (resuming if possible), verify,
+/// then install — with exactly one silent retry on an integrity failure.
+pub async fn download_and_install(
+    _client: &reqwest::Client,
+    _manifest: &ModelManifest,
+    _models_dir: &Path,
+    _cancel: Arc<AtomicBool>,
+    _on_phase: impl FnMut(InstallPhase),
+) -> Result<u64, String> {
+    unimplemented!("task 3")
+}
+
+/// Testable seam for [`download_and_install`]: the free-space verdict is passed in rather than
+/// measured, mirroring `store::ensure_free_space_with`. Lets a test prove that an insufficient-space
+/// verdict is refused before a single connection is opened, without needing a nearly-full disk.
+pub async fn download_and_install_with_space(
+    _space: Result<u64, u64>,
+    _client: &reqwest::Client,
+    _manifest: &ModelManifest,
+    _models_dir: &Path,
+    _cancel: Arc<AtomicBool>,
+    _on_phase: impl FnMut(InstallPhase),
+) -> Result<u64, String> {
+    unimplemented!("task 3")
+}
+
 fn hex_lower(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     bytes
@@ -201,7 +238,7 @@ mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
     use std::fs;
-    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::{AtomicBool, AtomicUsize};
     use tempfile::TempDir;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
@@ -768,6 +805,313 @@ mod tests {
             fs::read(old.join(required()[0])).unwrap(),
             format!("stub-{}", required()[0]).into_bytes()
         );
+    }
+
+    // --- download_and_install ---------------------------------------------
+
+    /// Serves one queued response per incoming connection, in order, and counts accepted
+    /// connections — that counter is how the retry tests assert "exactly two attempts, never
+    /// three".
+    async fn spawn_double_seq(
+        responses: Vec<(&'static str, Vec<u8>)>,
+    ) -> (String, Arc<AtomicUsize>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let counter = attempts.clone();
+        tokio::spawn(async move {
+            for (status_line, body) in responses {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    return;
+                };
+                counter.fetch_add(1, Ordering::Relaxed);
+                let _ = read_request_range(&mut stream).await;
+                write_response(&mut stream, status_line, &[], &body).await;
+            }
+        });
+        (format!("http://127.0.0.1:{port}/model.tar.bz2"), attempts)
+    }
+
+    /// A manifest pointing at the local double. `Box::leak` is TEST-ONLY: `ModelManifest`'s fields
+    /// are `&'static str`, and leaking two small strings for the life of a test binary is the
+    /// cheapest way to satisfy that without making the real manifest own a `String`.
+    fn double_manifest(url: &str, sha256_hex: &str, archive_bytes: u64) -> ModelManifest {
+        ModelManifest {
+            id: "test",
+            display_name: "Test Model",
+            url: Box::leak(url.to_string().into_boxed_str()),
+            archive_sha256: Box::leak(sha256_hex.to_string().into_boxed_str()),
+            archive_bytes,
+            extracted_bytes: archive_bytes * 2,
+            dir_name: crate::models::manifest::SUPERTONIC_3.dir_name,
+            required_files: required(),
+        }
+    }
+
+    fn label(p: &InstallPhase) -> &'static str {
+        match p {
+            InstallPhase::Downloading { .. } => "downloading",
+            InstallPhase::Verifying => "verifying",
+            InstallPhase::Installing => "installing",
+            InstallPhase::Done { .. } => "done",
+        }
+    }
+
+    fn labels(phases: &[InstallPhase]) -> Vec<&'static str> {
+        phases.iter().map(label).collect()
+    }
+
+    /// Build the fixture archive outside `models_dir` and return `(bytes, extracted_total)`.
+    fn fixture_bytes(tmp: &TempDir, files: &[&str]) -> (Vec<u8>, u64) {
+        let path = tmp.path().join("fixture-source.tar.bz2");
+        let total =
+            build_fixture_archive(&path, crate::models::manifest::SUPERTONIC_3.dir_name, files);
+        let bytes = fs::read(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        (bytes, total)
+    }
+
+    #[tokio::test]
+    async fn download_and_install_happy_path_emits_the_four_phases_in_order() {
+        let tmp = TempDir::new().unwrap();
+        let models_dir = tmp.path().join("models").join("supertonic");
+        let (archive, extracted_total) = fixture_bytes(&tmp, required());
+        let (url, attempts) = spawn_double_seq(vec![(ok_200(), archive.clone())]).await;
+        let m = double_manifest(&url, &sha256_hex(&archive), archive.len() as u64);
+
+        let mut phases: Vec<InstallPhase> = Vec::new();
+        let bytes = download_and_install(
+            &client(),
+            &m,
+            &models_dir,
+            Arc::new(AtomicBool::new(false)),
+            |p| phases.push(p),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(bytes, extracted_total);
+        assert_eq!(attempts.load(Ordering::Relaxed), 1);
+
+        let ls = labels(&phases);
+        assert_eq!(ls.first(), Some(&"downloading"), "phases: {ls:?}");
+        assert!(ls.iter().filter(|l| **l == "downloading").count() >= 1);
+        assert_eq!(
+            &ls[ls.len() - 3..],
+            &["verifying", "installing", "done"],
+            "phases: {ls:?}"
+        );
+        assert_eq!(
+            phases.last(),
+            Some(&InstallPhase::Done {
+                bytes_on_disk: extracted_total
+            })
+        );
+        assert_eq!(
+            crate::models::store::model_status_at(&models_dir, &m).state,
+            "installed"
+        );
+    }
+
+    #[tokio::test]
+    async fn download_and_install_deletes_the_part_and_leaves_no_staging_dir() {
+        let tmp = TempDir::new().unwrap();
+        let models_dir = tmp.path().join("models").join("supertonic");
+        let (archive, _) = fixture_bytes(&tmp, required());
+        let (url, _) = spawn_double_seq(vec![(ok_200(), archive.clone())]).await;
+        let m = double_manifest(&url, &sha256_hex(&archive), archive.len() as u64);
+
+        download_and_install(
+            &client(),
+            &m,
+            &models_dir,
+            Arc::new(AtomicBool::new(false)),
+            |_| {},
+        )
+        .await
+        .unwrap();
+
+        assert!(
+            !models_dir.join(m.part_file_name()).exists(),
+            "the archive must be reclaimed after a successful install"
+        );
+        assert!(staging_entries(&models_dir).is_empty());
+    }
+
+    #[tokio::test]
+    async fn download_and_install_retries_once_silently_on_a_first_mismatch() {
+        let tmp = TempDir::new().unwrap();
+        let models_dir = tmp.path().join("models").join("supertonic");
+        let (good, extracted_total) = fixture_bytes(&tmp, required());
+        let mut bad = good.clone();
+        bad[0] ^= 0xFF; // same length, different digest
+
+        let (url, attempts) =
+            spawn_double_seq(vec![(ok_200(), bad), (ok_200(), good.clone())]).await;
+        let m = double_manifest(&url, &sha256_hex(&good), good.len() as u64);
+
+        let mut phases: Vec<InstallPhase> = Vec::new();
+        let bytes = download_and_install(
+            &client(),
+            &m,
+            &models_dir,
+            Arc::new(AtomicBool::new(false)),
+            |p| phases.push(p),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(bytes, extracted_total, "the second attempt still installs");
+        assert_eq!(attempts.load(Ordering::Relaxed), 2);
+
+        let ls = labels(&phases);
+        assert_eq!(
+            ls.iter().filter(|l| **l == "verifying").count(),
+            2,
+            "one verify per attempt: {ls:?}"
+        );
+        assert_eq!(ls.iter().filter(|l| **l == "installing").count(), 1);
+        assert_eq!(ls.iter().filter(|l| **l == "done").count(), 1);
+
+        // UI-SPEC is explicit: the first mismatch produces NO UI. The phase immediately after the
+        // first Verifying must therefore be the restarted download, not an error or a new state.
+        let first_verify = ls.iter().position(|l| *l == "verifying").unwrap();
+        assert_eq!(
+            ls[first_verify + 1], "downloading",
+            "no phase may be emitted between the first mismatch and the restart: {ls:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn download_and_install_second_mismatch_errs_after_exactly_two_attempts() {
+        let tmp = TempDir::new().unwrap();
+        let models_dir = tmp.path().join("models").join("supertonic");
+        let (good, _) = fixture_bytes(&tmp, required());
+        let mut bad = good.clone();
+        bad[0] ^= 0xFF;
+
+        let (url, attempts) =
+            spawn_double_seq(vec![(ok_200(), bad.clone()), (ok_200(), bad.clone())]).await;
+        let m = double_manifest(&url, &sha256_hex(&good), good.len() as u64);
+
+        let mut phases: Vec<InstallPhase> = Vec::new();
+        let err = download_and_install(
+            &client(),
+            &m,
+            &models_dir,
+            Arc::new(AtomicBool::new(false)),
+            |p| phases.push(p),
+        )
+        .await
+        .unwrap_err();
+
+        assert!(err.starts_with("integrity:"), "got: {err}");
+        assert_eq!(
+            attempts.load(Ordering::Relaxed),
+            2,
+            "D-08 allows exactly one automatic retry — not zero, not two"
+        );
+        let ls = labels(&phases);
+        assert!(!ls.contains(&"installing"), "unverified bytes never install");
+        assert!(!ls.contains(&"done"));
+        assert!(!models_dir.join(m.dir_name).exists());
+    }
+
+    #[tokio::test]
+    async fn download_and_install_cancelled_makes_one_attempt_and_keeps_the_part() {
+        let tmp = TempDir::new().unwrap();
+        let models_dir = tmp.path().join("models").join("supertonic");
+        let (archive, _) = fixture_bytes(&tmp, required());
+        let (url, attempts) = spawn_double_seq(vec![(ok_200(), archive.clone())]).await;
+        let m = double_manifest(&url, &sha256_hex(&archive), archive.len() as u64);
+
+        let err = download_and_install(
+            &client(),
+            &m,
+            &models_dir,
+            Arc::new(AtomicBool::new(true)), // pre-cancelled
+            |_| {},
+        )
+        .await
+        .unwrap_err();
+
+        assert_eq!(err, "cancelled");
+        assert_eq!(
+            attempts.load(Ordering::Relaxed),
+            1,
+            "a cancel must not consume the integrity retry"
+        );
+        assert!(
+            models_dir.join(m.part_file_name()).exists(),
+            "D-07: the partial survives so the next click resumes"
+        );
+    }
+
+    #[tokio::test]
+    async fn download_and_install_network_error_does_not_consume_the_integrity_retry() {
+        let tmp = TempDir::new().unwrap();
+        let models_dir = tmp.path().join("models").join("supertonic");
+        let (archive, _) = fixture_bytes(&tmp, required());
+        let (url, attempts) = spawn_double_seq(vec![
+            ("HTTP/1.1 503 Service Unavailable", vec![]),
+            (ok_200(), archive.clone()),
+        ])
+        .await;
+        let m = double_manifest(&url, &sha256_hex(&archive), archive.len() as u64);
+
+        let err = download_and_install(
+            &client(),
+            &m,
+            &models_dir,
+            Arc::new(AtomicBool::new(false)),
+            |_| {},
+        )
+        .await
+        .unwrap_err();
+
+        assert!(err.starts_with("network:"), "got: {err}");
+        assert!(err.contains("503"), "got: {err}");
+        assert_eq!(
+            attempts.load(Ordering::Relaxed),
+            1,
+            "only an integrity failure earns the silent retry"
+        );
+    }
+
+    #[tokio::test]
+    async fn download_and_install_insufficient_space_errs_before_any_connection() {
+        let tmp = TempDir::new().unwrap();
+        let models_dir = tmp.path().join("models").join("supertonic");
+        let (archive, _) = fixture_bytes(&tmp, required());
+        let (url, attempts) = spawn_double_seq(vec![(ok_200(), archive.clone())]).await;
+        let m = double_manifest(&url, &sha256_hex(&archive), archive.len() as u64);
+
+        let err = download_and_install_with_space(
+            Err(50 * 1024 * 1024), // 50 MB free
+            &client(),
+            &m,
+            &models_dir,
+            Arc::new(AtomicBool::new(false)),
+            |_| {},
+        )
+        .await
+        .unwrap_err();
+
+        assert!(err.starts_with("disk:"), "got: {err}");
+        assert!(err.contains("50"), "names what is available: {err}");
+        assert!(
+            err.contains(&crate::models::manifest::format_mb(
+                crate::models::manifest::REQUIRED_FREE_BYTES
+            )
+            .to_string()),
+            "names what is required: {err}"
+        );
+        assert_eq!(
+            attempts.load(Ordering::Relaxed),
+            0,
+            "D-06: warn up front rather than failing partway through"
+        );
+        assert!(!models_dir.join(m.part_file_name()).exists());
     }
 
     #[test]
