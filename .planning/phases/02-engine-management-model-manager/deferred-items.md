@@ -156,3 +156,20 @@ phase close.** User decision, 02-02 checkpoint.
   exactly as predicted. The remaining 21 are all `models/*` (02-05's downloader plus 02-03's
   manifest/store), consumed by 02-08's `commands/models.rs`. Expected trajectory now 21 → 0
   after 02-08.
+
+## From plan 02-09 (VoiceSelector wiring)
+
+### Google branch: the `API Key Required` empty state is unreachable
+
+`VoiceSelector.tsx`'s Google branch renders a `API Key Required` fallback `<div>` inside
+`SelectContent`, but `isDisabled = !hasApiKey || googleVoices.length === 0` is true in **exactly**
+the cases that would render it, and a disabled `@base-ui/react` `Select` cannot be opened. The user
+therefore sees a trigger reading `Default Voice` and no explanation of why the control is dead.
+
+- **Pre-existing v1.0 behaviour**, not introduced by 02-09 — the plan required keeping the Google
+  branch's disable rule and empty state "exactly as they are", so it was left alone.
+- **Out of scope here.** Whoever owns the Google branch next (02-11 touches `SettingsDialog`'s API
+  key surface) may want to surface the guidance as the trigger text, or as a `title`, the way the
+  offline branch already does for its two disabled cases.
+- No test asserts the unreachable `<div>`; `VoiceSelector.test.tsx` asserts the reachable truth
+  (disabled + `Default Voice`) and separately covers the populated Google list.
