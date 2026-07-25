@@ -22,7 +22,8 @@ Users can choose Supertonic in the engine selector and have it download, install
 - **D-02:** The download runs in the **background**. Progress is dismissible; the user keeps synthesizing with Cloud or Kokoro while it runs, with a small indicator showing it is still going.
 - **D-03:** On successful install, **auto-switch to Supertonic** and toast "Supertonic ready". Voice and speed controls update to Supertonic's ranges. (The user asked for Supertonic; finishing the download fulfils that request.)
 - **D-04:** Pressing Play while a download is running **plays on the currently active engine**. Not blocked, not queued.
-- **D-05:** Progress display = **percent + MB downloaded + bar** (e.g. "62 MB of 139 MB · 45%"). **No ETA** — a wrong estimate erodes trust more than an absent one.
+- **D-05:** Progress display = **percent + MB downloaded + bar** (e.g. "55 MB of 123 MB · 45%"). **No ETA** — a wrong estimate erodes trust more than an absent one.
+- **D-29:** *(Added 2026-07-25 after research measured the real payload.)* There are **two size figures and they are not interchangeable**: the tarball on the wire is **128,774,318 bytes = 123 MB**; the extracted model on disk is **145,316,356 bytes = 139 MB**. **139 MB is the disk cost** — CTA, prompt body, detail row, Settings size row, removal confirm. **123 MB is the transfer size** — progress denominator and resume label only, so the bar genuinely reaches 100%. Extraction gets its own visible `Extracting…` state so the gap between the two is accounted for on screen rather than reading as a stall. Both derive from a single manifest constant; neither is hardcoded twice.
 - **D-06:** **Free-disk precheck before starting** (~300 MB, covering download + extraction headroom). Warn up front rather than failing partway through.
 - **D-07:** **Both** explicit Cancel and unexpected quit **keep the partial file**. The next Download click resumes from the last byte via HTTP Range and the button reads "Resume (62 MB of 139 MB)" — the resume is visible, not magic.
 - **D-08:** SHA-256 mismatch → **discard, one automatic clean retry from zero**. If it fails twice, show "Download was corrupted — check your connection and try again" with a Retry button. **Never load unverified model files.**
@@ -51,6 +52,7 @@ Users can choose Supertonic in the engine selector and have it download, install
 
 ### Speed (UI-03)
 - **D-23:** The slider clamps to **0.7–2.0 with a tooltip** while Supertonic is active. A stored value below 0.7 is **rewritten to 0.7** when Supertonic becomes active — the previous value is **not** preserved. *(Accepted trade, chosen over display-only clamping: simpler state, at the cost of losing a sub-0.7 preference the first time a user tries Supertonic.)*
+- **D-30:** *(Added 2026-07-25 — scope of D-23's rewrite.)* `speeds` is keyed by language, so the rewrite touches **only the language currently in view** at the moment Supertonic becomes active, and again when the user switches to a different language while Supertonic is still active. It does **not** sweep all nine languages. A language the user never visits under Supertonic keeps its sub-0.7 value.
 
 ### Labels & model management (UI-01, DL-05)
 - **D-24:** The third option reads **"Supertonic 3 (Offline)"**. The existing two labels are unchanged. **No comparative or quality copy anywhere in v1.1** — Phase 3 gates that.
@@ -69,8 +71,8 @@ Users can choose Supertonic in the engine selector and have it download, install
 - Error copy wording beyond the strings specified above.
 - Whether the devtools-only `test_supertonic` command is retired or feature-flagged out (Phase 1 D-09 explicitly left this to Phase 2).
 
-### Undecided — surface at planning
-- **Windows + Linux verification.** Phase 1 D-04 reduced the spike to macOS and deferred both platforms to this phase; it was **not discussed in this session**, so no decision exists. The planner should either scope it explicitly or raise it for a call. Per Phase 1 D-06 the developer has local macOS (primary) and Windows access; GitHub Actions macOS + Windows build workflows exist.
+### Platform scope (resolved 2026-07-25)
+- **D-31:** **macOS + Windows, both verified manually.** This closes Phase 1's D-04 deferral. Windows gets a manual pass over the download path, AppData path resolution, engine switching, and playback — it is the platform most likely to break on path handling. **Linux is deferred to Phase 4** (release preparation), which already owns the installer and packaging checks. *Research finding that informed this: there is no test CI at all today — both GitHub workflows are tag-triggered release builds and no Linux workflow exists. Building test CI was considered and judged its own phase.*
 
 </decisions>
 

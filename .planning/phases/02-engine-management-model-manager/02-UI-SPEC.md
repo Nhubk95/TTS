@@ -61,7 +61,7 @@ New surface introduces **no** new spacing value.
 
 | Role | Size | Weight | Line Height | Tailwind | Where in this phase |
 |------|------|--------|-------------|----------|---------------------|
-| Caption | 12px | 500 medium | 1.33 | `text-xs` | Progress meta line (`62 MB of 139 MB · 45%`), background-download pill, `size="xs"` inline buttons |
+| Caption | 12px | 500 medium | 1.33 | `text-xs` | Progress meta line (`55 MB of 123 MB · 45%`), background-download pill, `size="xs"` inline buttons |
 | Body / Label | 14px | 400 regular (values) / 500 medium (labels) | 1.43 | `text-sm` / `text-sm font-medium` | Everything else: dialog body copy, selector labels, settings rows, warning strip, tooltip text, select options |
 | Heading | 20px | 600 semibold | 1.4 | `text-xl font-semibold` | `DialogTitle` of the Model Manager dialog |
 | Display | 30px | 600 semibold | 1.2 | `text-3xl font-semibold` | App header only — **untouched by this phase**, listed for completeness |
@@ -92,7 +92,7 @@ Tokens are oklch CSS variables in `src/index.css` `:root`. Reference them via Ta
 **Focal point:** in the Model Manager dialog the primary button and the progress bar's filled portion are the only `--primary`-colored elements on the surface, and they are the intended focal point — the eye should land on the action, then the size figure, then the supporting copy. Nothing else in the dialog competes for that weight.
 
 **Accent (`--primary`) reserved for — explicit list, nothing else:**
-1. The `Download (139 MB)` / `Resume (… of 139 MB)` / `Retry download` primary button in the Model Manager dialog (`Button variant="default"`).
+1. The `Download (139 MB)` / `Resume (… of 123 MB)` / `Retry download` primary button in the Model Manager dialog (`Button variant="default"`).
 2. The **filled portion** of the download progress bar (`bg-primary` on a `bg-muted` track).
 3. The `Download` button in the Settings → Offline models row when the model is absent.
 4. (Existing, untouched) the Play button — it is hardcoded `bg-zinc-900`, visually equal to `--primary`.
@@ -122,7 +122,7 @@ Tokens are oklch CSS variables in `src/index.css` `:root`. Reference them via Ta
 |---------|------|
 | **Primary CTA (this phase)** | **`Download (139 MB)`** |
 
-Rationale, so the checker can trace it: D-01 locks the *actions* (Download / Cancel) and locks that ~139 MB is shown before download. Putting the size in the button makes the CTA a verb + noun and gives it the same shape as D-07's mandated resume label `Resume (62 MB of 139 MB)`. The size is never omitted from the primary action.
+Rationale, so the checker can trace it: D-01 locks the *actions* (Download / Cancel) and locks that ~139 MB is shown before download. Putting the size in the button makes the CTA a verb + noun and gives it the same shape as D-07's mandated resume label `Resume (55 MB of 123 MB)`. The size is never omitted from the primary action.
 
 ### Engine selector labels (UI-01, D-24)
 
@@ -133,6 +133,16 @@ Rationale, so the checker can trace it: D-01 locks the *actions* (Download / Can
 | `supertonic` | `Supertonic 3 (Offline)` | **new (D-24)** |
 
 No subtitles, no badges, no "Downloaded"/"Not downloaded" chip in the selector. The selector shows three plain labels; download state is expressed by the Model Manager, not by decorating the option.
+
+### Size figures — two numbers, each with one job
+
+> **Amended 2026-07-25** after Phase 2 research measured the real payload. The tarball on the wire is **128,774,318 bytes = 123 MB**; the extracted model on disk is **145,316,356 bytes = 139 MB**. The original contract used 139 for both, which would have left the byte counter stalled at "123 MB of 139 MB" forever.
+>
+> - **139 MB is the disk cost.** Use it in the CTA, the prompt body, the detail row, the Settings size row, and the removal confirm — everywhere the user is being told what this costs them to keep.
+> - **123 MB is the transfer size.** Use it *only* as the progress denominator and in the resume label, so the bar genuinely reaches 100%.
+> - Extraction gets its own visible state (`Extracting…`) so the gap between the two numbers is accounted for on screen rather than looking like a stall.
+>
+> Both numbers are integer MB, derived from a manifest constant — never hardcoded twice.
 
 ### Model Manager dialog
 
@@ -146,18 +156,18 @@ No subtitles, no badges, no "Downloaded"/"Not downloaded" chip in the selector. 
 | Low disk (D-06) | Warning line (amber `TriangleAlert` + `text-muted-foreground`) | `Not enough free disk space. Supertonic 3 needs about 300 MB free to download and install.` |
 | | Primary | `Download (139 MB)` — **disabled** |
 | | Secondary | `Check again` (re-runs the precheck) |
-| Downloading (D-02, D-05) | Meta line | `62 MB of 139 MB · 45%` — integers only, no decimals, no ETA |
+| Downloading (D-02, D-05) | Meta line | `55 MB of 123 MB · 45%` — integers only, no decimals, no ETA. **Denominator is the transfer size (123 MB), not the disk size** — see the size-figures rule below. |
 | | Sub-line | `You can close this and keep using Google Cloud or Kokoro while it downloads.` |
 | | Primary | `Hide` (closes the dialog, download continues) |
 | | Secondary | `Cancel download` |
 | Verifying (D-08) | Meta line | `Verifying download…` (indeterminate bar) |
-| Installing | Meta line | `Installing…` (indeterminate bar) |
+| Installing | Meta line | `Extracting…` (indeterminate bar) |
 | Verified | Status row (`Check` + `text-green-600`) | `Download verified` |
-| Paused / resumable (D-07) | Meta line | `Paused · 62 MB of 139 MB` |
-| | Primary | `Resume (62 MB of 139 MB)` |
+| Paused / resumable (D-07) | Meta line | `Paused · 55 MB of 123 MB` |
+| | Primary | `Resume (55 MB of 123 MB)` |
 | | Secondary | `Cancel` |
 | Network failure | Error row (`X` + `text-destructive`) | `Download stopped — check your internet connection.` |
-| | Primary | `Resume (62 MB of 139 MB)` |
+| | Primary | `Resume (55 MB of 123 MB)` |
 | Integrity failure, 2nd attempt (D-08) | Error row (`X` + `text-destructive`) | `Download was corrupted — check your connection and try again` *(verbatim from D-08)* |
 | | Primary | `Retry download` |
 
@@ -275,7 +285,7 @@ Detail row      flex items-center justify-between text-sm
 Progress block  (downloading / verifying / installing / paused states only)
   Progress bar  h-2 w-full rounded-full  track bg-muted  fill bg-primary
   [gap 8px]
-  Meta line     text-xs text-muted-foreground   "62 MB of 139 MB · 45%"
+  Meta line     text-xs text-muted-foreground   "55 MB of 123 MB · 45%"
   Sub-line      text-xs text-muted-foreground   background-download hint
 [gap 12px]
 Status row      (warning / error / verified states only)
@@ -353,7 +363,7 @@ Kokoro is deliberately **absent** from this section in v1.1 — it is bundled, s
 ## Accessibility Contract
 
 - Progress bar exposes `role="progressbar"`, `aria-valuemin={0}`, `aria-valuemax={100}`, `aria-valuenow={pct}`, `aria-label="Supertonic 3 download progress"`. Indeterminate states omit `aria-valuenow`.
-- The `62 MB of 139 MB · 45%` meta line is **not** a live region — announcing every tick would flood a screen reader. Completion is announced by the sonner toast, which is already a polite live region.
+- The `55 MB of 123 MB · 45%` meta line is **not** a live region — announcing every tick would flood a screen reader. Completion is announced by the sonner toast, which is already a polite live region.
 - The language-gap strip uses `role="alert"` (it blocks Play); the JA quality note keeps `role="status"`.
 - Every disabled control that carries an explanation is wrapped in `TooltipTrigger` so the explanation is reachable — disabled elements do not emit pointer events.
 - Dialog focus is trapped by `ui/dialog`; the primary action is the initial focus target; `Esc` maps to Hide while downloading, Cancel otherwise.
@@ -391,9 +401,9 @@ No `npx shadcn view` vetting was required because no third-party registry entere
 ## Open Questions (for the planner — not blocking)
 
 1. **`0.7` speed step.** This spec adds `0.7` to the Supertonic-only option list so D-23's clamp floor is selectable in a `Select`. If the planner prefers the alternative (drop `0.7`, rewrite sub-floor stored values to `0.75`), that is a one-line change here — but it makes D-23's stated `0.7` floor unreachable in the UI. Flagged, not silently decided.
-2. **Exact size string.** `~139 MB` is used in prose and the CTA per D-01. Whether the CTA shows the manifest's exact byte-derived MB instead of the rounded `139` is left to the download manifest's shape; the contract requires only that the number shown before download and the number in the button agree.
+2. ~~**Exact size string.**~~ **RESOLVED 2026-07-25 (user, D-29).** Two figures, each with one job: **139 MB** is the disk cost (CTA, prompt body, detail row, Settings row, removal confirm); **123 MB** is the transfer size (progress denominator, resume label only). Extraction gets a visible `Extracting…` state so the gap between them is accounted for on screen. See "Size figures — two numbers, each with one job" above.
 
-Neither question blocks implementation of any other element in this contract.
+Question 1 does not block implementation of any other element in this contract.
 
 ---
 
@@ -405,9 +415,9 @@ Neither question blocks implementation of any other element in this contract.
 | D-02, DL-02 | Downloading state; Background download indicator |
 | D-03 | `Supertonic ready` toast |
 | D-04 | Sub-line copy ("keep using Google Cloud or Kokoro") — Play is never blocked by a running download |
-| D-05, DL-02 | Meta line format `62 MB of 139 MB · 45%`; progress bar geometry; no ETA (Non-Goals) |
+| D-05, DL-02 | Meta line format `55 MB of 123 MB · 45%`; progress bar geometry; no ETA (Non-Goals) |
 | D-06 | Low-disk state copy + disabled primary + `Check again` |
-| D-07, DL-03 | Paused/resumable state; `Resume (62 MB of 139 MB)` |
+| D-07, DL-03 | Paused/resumable state; `Resume (55 MB of 123 MB)` |
 | D-08, DL-04 | Silent first retry (no UI); second-failure error row + `Retry download`; Verifying state |
 | D-10 | Non-Goals — no new load UI |
 | D-14 | Load-failure toast + `Re-download` action |
