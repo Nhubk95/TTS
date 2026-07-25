@@ -20,6 +20,7 @@ use std::sync::Arc;
 
 use reqwest::header::{CONTENT_RANGE, RANGE};
 use reqwest::StatusCode;
+use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DownloadOutcome {
@@ -31,19 +32,113 @@ pub struct DownloadOutcome {
 /// `on_progress` is called raw — once per received chunk. The CALLER throttles (02-08 does,
 /// because thousands of IPC messages over a 123 MB transfer is its own bug).
 pub async fn download_with_range(
-    _client: &reqwest::Client,
-    _url: &str,
-    _part_path: &Path,
-    _expected_total: u64,
-    _cancel: Arc<AtomicBool>,
-    _on_progress: impl FnMut(u64, u64),
+    client: &reqwest::Client,
+    url: &str,
+    part_path: &Path,
+    expected_total: u64,
+    cancel: Arc<AtomicBool>,
+    mut on_progress: impl FnMut(u64, u64),
 ) -> Result<DownloadOutcome, String> {
-    unimplemented!("task 1")
+    // Where to resume from. A `.part` at or over `expected_total` is corrupt, not resumable:
+    // restart clean rather than send an unsatisfiable Range (Pitfall 5). This mirrors
+    // `store::model_status_at`, which reports such a partial as Missing for the same reason.
+    let mut offset = match std::fs::metadata(part_path) {
+        Ok(m) if m.len() < expected_total => m.len(),
+        Ok(_) => {
+            let _ = std::fs::remove_file(part_path);
+            0
+        }
+        Err(_) => 0,
+    };
+
+    let mut req = client.get(url);
+    if offset > 0 {
+        // VERIFIED 2026-07-25: reqwest 0.11's `remove_sensitive_headers` strips only
+        // AUTHORIZATION, COOKIE, cookie2, PROXY_AUTHORIZATION and WWW_AUTHENTICATE on a
+        // cross-host redirect, so `Range` survives the hop to release-assets.githubusercontent.com.
+        req = req.header(RANGE, format!("bytes={offset}-"));
+    }
+
+    let mut resp = req.send().await.map_err(|e| format!("network: {e}"))?;
+
+    let mut file: File = match resp.status() {
+        StatusCode::PARTIAL_CONTENT if offset > 0 => {
+            // Sanity-check the server's view of the total against the manifest before appending
+            // a single byte — a disagreement means we would be splicing two different files.
+            if let Some(cr) = resp
+                .headers()
+                .get(CONTENT_RANGE)
+                .and_then(|v| v.to_str().ok())
+            {
+                if let Some(total) = cr.rsplit('/').next().and_then(|t| t.parse::<u64>().ok()) {
+                    if total != expected_total {
+                        // The `.part` is deliberately left alone: a disagreeing server is not a
+                        // reason to throw away bytes that may well be good.
+                        return Err(format!(
+                            "network: server reports {total} bytes, manifest expects {expected_total}"
+                        ));
+                    }
+                }
+            }
+            OpenOptions::new()
+                .append(true)
+                .open(part_path)
+                .map_err(|e| format!("disk: {e}"))?
+        }
+        StatusCode::OK => {
+            // The server ignored `Range` — a proxy, captive portal or CDN failover dropped it and
+            // this is the FULL body. Truncate and restart; appending would corrupt the file and
+            // surface D-08's "corrupted" copy for a protocol mismatch (Pitfall 5).
+            offset = 0;
+            File::create(part_path).map_err(|e| format!("disk: {e}"))?
+        }
+        StatusCode::RANGE_NOT_SATISFIABLE => {
+            let _ = std::fs::remove_file(part_path);
+            return Err("network: partial download was invalid; restart".into());
+        }
+        s => return Err(format!("network: HTTP {s}")),
+    };
+
+    let mut downloaded = offset;
+    // `chunk()` is NOT behind reqwest 0.11's `stream` feature (the async-iterator API is), so no
+    // extra feature flag and no trait import is needed here.
+    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("network: {e}"))? {
+        if cancel.load(Ordering::Relaxed) {
+            file.flush().map_err(|e| format!("disk: {e}"))?;
+            // D-07: the `.part` is deliberately KEPT so the next Download click resumes.
+            return Err("cancelled".into());
+        }
+        file.write_all(&chunk).map_err(|e| format!("disk: {e}"))?;
+        downloaded += chunk.len() as u64;
+        on_progress(downloaded, expected_total);
+    }
+    file.flush().map_err(|e| format!("disk: {e}"))?;
+    Ok(DownloadOutcome { bytes: downloaded })
 }
 
 /// DL-04. Streams in 8 KB blocks — constant memory over a 123 MB file.
-pub fn verify_sha256(_path: &Path, _expected_hex: &str) -> Result<(), String> {
-    unimplemented!("task 1")
+///
+/// D-08 is absolute: this must pass before a single model file is touched.
+pub fn verify_sha256(path: &Path, expected_hex: &str) -> Result<(), String> {
+    let mut file = File::open(path).map_err(|e| format!("disk: {e}"))?;
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut file, &mut hasher).map_err(|e| format!("disk: {e}"))?;
+    let got = hex_lower(&hasher.finalize());
+    if got.eq_ignore_ascii_case(expected_hex) {
+        Ok(())
+    } else {
+        Err(format!("integrity: expected {expected_hex}, got {got}"))
+    }
+}
+
+fn hex_lower(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes
+        .iter()
+        .fold(String::with_capacity(bytes.len() * 2), |mut s, b| {
+            let _ = write!(s, "{b:02x}");
+            s
+        })
 }
 
 #[cfg(test)]
