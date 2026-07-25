@@ -27,5 +27,5 @@ reqwest = { version = "0.11", features = ["json", "rustls-tls"] }
 base64 = "0.22"
 dotenvy = "0.15"
 tokio = { version = "1.0", features = ["full"] }
-sherpa-onnx = "1.12.32"
+sherpa-onnx = "1.13.2"
 hound = "3.5.1"

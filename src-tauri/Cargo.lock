@@ -3800,9 +3800,9 @@ dependencies = [
 
 [[package]]
 name = "sherpa-onnx"
-version = "1.12.32"
+version = "1.13.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8b9544930304aedcd1fc0ef9d8d435d9f52b82de8fa8312e9a0c018c095fbdd"
+checksum = "0b142d3f255cb4e4b7808ea25869db6f5714e0a3550da355234483b4db552055"
 dependencies = [
  "serde",
  "serde_json",
@@ -3811,9 +3811,9 @@ dependencies = [
 
 [[package]]
 name = "sherpa-onnx-sys"
-version = "1.12.32"
+version = "1.13.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2fe6e04e07c9b4206b156235adb3aa6983e6540969db04450215d7d17fd0d552"
+checksum = "ffc951af03dc0653c0622158ca8a585a6f2bc43b7b06048cf0e5b5020005c227"
 dependencies = [
  "bzip2",
  "tar",
