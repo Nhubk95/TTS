@@ -22,6 +22,8 @@ use reqwest::header::{CONTENT_RANGE, RANGE};
 use reqwest::StatusCode;
 use sha2::{Digest, Sha256};
 
+use crate::models::manifest::ModelManifest;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DownloadOutcome {
     pub bytes: u64,
@@ -129,6 +131,24 @@ pub fn verify_sha256(path: &Path, expected_hex: &str) -> Result<(), String> {
     } else {
         Err(format!("integrity: expected {expected_hex}, got {got}"))
     }
+}
+
+/// DL-06. Extract to a staging dir, validate all required files, then atomically rename in.
+///
+/// Called ONLY after [`verify_sha256`] has passed — D-08's rule is absolute: never touch model
+/// files that have not been verified.
+///
+/// Staging-then-rename is not optional: extracting over the final path means a crash mid-extract
+/// leaves a directory that passes `exists()` but fails the 7-file check, which is exactly the
+/// state that makes D-14's "failed to load" toast fire where DL-01's download prompt should have.
+///
+/// Deletes the source archive on success, reclaiming its 123 MB. Returns the installed size.
+pub fn install_from_archive(
+    _archive: &Path,
+    _models_dir: &Path,
+    _manifest: &ModelManifest,
+) -> Result<u64, String> {
+    unimplemented!("task 2")
 }
 
 fn hex_lower(bytes: &[u8]) -> String {
@@ -548,5 +568,186 @@ mod tests {
         );
         assert!(progress.iter().all(|(_, t)| *t == 300_000));
         assert_eq!(progress.last().copied(), Some((300_000, 300_000)));
+    }
+
+    // --- install_from_archive ---------------------------------------------
+    //
+    // The whole point of this fixture is that a ~1 KB archive exercises the same code path as the
+    // real 123 MB tarball. No unit test in this file touches the network or the real release.
+
+    /// Build a `.tar.bz2` at `dest` containing `<dir_name>/<name>` for each `files` entry, and
+    /// return the total uncompressed stub byte count so a caller can assert `dir_size`.
+    ///
+    /// Also settles the LOW-confidence research item that `bzip2 0.6`'s pure-Rust backend
+    /// round-trips: written with `bzip2::write::BzEncoder`, read back by
+    /// `bzip2::read::BzDecoder` inside `install_from_archive`.
+    fn build_fixture_archive(dest: &Path, dir_name: &str, files: &[&str]) -> u64 {
+        let f = File::create(dest).unwrap();
+        let enc = bzip2::write::BzEncoder::new(f, bzip2::Compression::default());
+        let mut builder = tar::Builder::new(enc);
+        let mut total = 0u64;
+        for name in files {
+            let content = format!("stub-{name}").into_bytes();
+            total += content.len() as u64;
+            let mut header = tar::Header::new_gnu();
+            header.set_size(content.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder
+                .append_data(&mut header, format!("{dir_name}/{name}"), &content[..])
+                .unwrap();
+        }
+        builder.into_inner().unwrap().finish().unwrap();
+        total
+    }
+
+    fn required() -> &'static [&'static str] {
+        crate::models::manifest::SUPERTONIC_3.required_files
+    }
+
+    fn staging_entries(models_dir: &Path) -> Vec<String> {
+        fs::read_dir(models_dir)
+            .map(|rd| {
+                rd.flatten()
+                    .map(|e| e.file_name().to_string_lossy().to_string())
+                    .filter(|n| n.starts_with(crate::models::store::STAGING_PREFIX))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn install_from_archive_extracts_all_seven_files_and_returns_their_byte_total() {
+        let tmp = TempDir::new().unwrap();
+        let models_dir = tmp.path().join("models").join("supertonic");
+        fs::create_dir_all(&models_dir).unwrap();
+        let m = &crate::models::manifest::SUPERTONIC_3;
+        let archive = tmp.path().join("fixture.tar.bz2");
+        let expected = build_fixture_archive(&archive, m.dir_name, required());
+
+        let bytes = install_from_archive(&archive, &models_dir, m).unwrap();
+
+        assert_eq!(bytes, expected, "returns the measured installed size");
+        let installed = models_dir.join(m.dir_name);
+        for name in required() {
+            assert!(installed.join(name).is_file(), "missing {name}");
+        }
+        assert_eq!(
+            crate::models::store::model_status_at(&models_dir, m).state,
+            "installed"
+        );
+    }
+
+    #[test]
+    fn install_from_archive_leaves_no_staging_dir_and_deletes_the_source_archive() {
+        let tmp = TempDir::new().unwrap();
+        let models_dir = tmp.path().to_path_buf();
+        let m = &crate::models::manifest::SUPERTONIC_3;
+        let archive = models_dir.join(m.part_file_name());
+        build_fixture_archive(&archive, m.dir_name, required());
+
+        install_from_archive(&archive, &models_dir, m).unwrap();
+
+        assert!(
+            staging_entries(&models_dir).is_empty(),
+            "staging must be cleaned up: {:?}",
+            staging_entries(&models_dir)
+        );
+        assert!(
+            !archive.exists(),
+            "the archive must be deleted so its 123 MB is reclaimed"
+        );
+    }
+
+    #[test]
+    fn install_from_archive_creates_the_models_dir_when_it_does_not_exist() {
+        // Pitfall 6: on a fresh v1.1 install the AppData path has never been written to.
+        let tmp = TempDir::new().unwrap();
+        let models_dir = tmp.path().join("never").join("created");
+        let m = &crate::models::manifest::SUPERTONIC_3;
+        let archive = tmp.path().join("fixture.tar.bz2");
+        build_fixture_archive(&archive, m.dir_name, required());
+
+        assert!(!models_dir.exists());
+        install_from_archive(&archive, &models_dir, m).unwrap();
+        assert!(models_dir.join(m.dir_name).is_dir());
+    }
+
+    #[test]
+    fn install_from_archive_with_a_missing_required_file_errs_and_installs_nothing() {
+        let tmp = TempDir::new().unwrap();
+        let models_dir = tmp.path().to_path_buf();
+        let m = &crate::models::manifest::SUPERTONIC_3;
+        let archive = models_dir.join("fixture.tar.bz2");
+        // Drop the first required file — a 6-of-7 archive must never become an install.
+        build_fixture_archive(&archive, m.dir_name, &required()[1..]);
+
+        let err = install_from_archive(&archive, &models_dir, m).unwrap_err();
+
+        assert!(err.starts_with("extract:"), "got: {err}");
+        assert!(err.contains(required()[0]), "names the missing file: {err}");
+        assert!(staging_entries(&models_dir).is_empty());
+        assert!(
+            !models_dir.join(m.dir_name).exists(),
+            "no half-installed directory may be left visible"
+        );
+    }
+
+    #[test]
+    fn install_from_archive_with_a_corrupt_archive_errs_and_leaves_no_staging_dir() {
+        let tmp = TempDir::new().unwrap();
+        let models_dir = tmp.path().to_path_buf();
+        let m = &crate::models::manifest::SUPERTONIC_3;
+        let archive = models_dir.join("fixture.tar.bz2");
+        fs::write(&archive, b"not a bzip2 archive at all").unwrap();
+
+        let err = install_from_archive(&archive, &models_dir, m).unwrap_err();
+
+        assert!(err.starts_with("extract:"), "got: {err}");
+        assert!(staging_entries(&models_dir).is_empty());
+        assert!(!models_dir.join(m.dir_name).exists());
+    }
+
+    #[test]
+    fn install_from_archive_replaces_an_existing_install() {
+        let tmp = TempDir::new().unwrap();
+        let models_dir = tmp.path().to_path_buf();
+        let m = &crate::models::manifest::SUPERTONIC_3;
+        let old = models_dir.join(m.dir_name);
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("stale-leftover.bin"), b"from a previous release").unwrap();
+        for name in required() {
+            fs::write(old.join(name), b"old").unwrap();
+        }
+
+        let archive = models_dir.join("fixture.tar.bz2");
+        let expected = build_fixture_archive(&archive, m.dir_name, required());
+        let bytes = install_from_archive(&archive, &models_dir, m).unwrap();
+
+        assert_eq!(bytes, expected);
+        assert!(
+            !old.join("stale-leftover.bin").exists(),
+            "a replace must not merge the old contents in"
+        );
+        assert_eq!(
+            fs::read(old.join(required()[0])).unwrap(),
+            format!("stub-{}", required()[0]).into_bytes()
+        );
+    }
+
+    #[test]
+    fn install_from_archive_reuses_store_dir_size_for_its_return_value() {
+        let tmp = TempDir::new().unwrap();
+        let models_dir = tmp.path().to_path_buf();
+        let m = &crate::models::manifest::SUPERTONIC_3;
+        let archive = models_dir.join("fixture.tar.bz2");
+        build_fixture_archive(&archive, m.dir_name, required());
+
+        let bytes = install_from_archive(&archive, &models_dir, m).unwrap();
+        assert_eq!(
+            bytes,
+            crate::models::store::dir_size(&models_dir.join(m.dir_name)).unwrap(),
+            "one size walker, not two"
+        );
     }
 }
