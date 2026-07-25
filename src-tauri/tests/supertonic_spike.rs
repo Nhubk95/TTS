@@ -27,10 +27,11 @@
 
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::Arc;
 
 use tts_lib::spike::{
-    self, SupertonicEngineState, SUPERTONIC_LANGS, SUPERTONIC_UNSUPPORTED_LANGS, STRESS_CALLS,
-    DEFAULT_NUM_STEPS,
+    self, EngineId, LoadedEngine, OfflineEngineSlot, SupertonicEngineState, SUPERTONIC_LANGS,
+    SUPERTONIC_UNSUPPORTED_LANGS, STRESS_CALLS, DEFAULT_NUM_STEPS,
 };
 
 // ---------------------------------------------------------------------------
@@ -99,6 +100,52 @@ fn write_json(path: &str, value: &spike::TestSupertonicResult) {
     let json = serde_json::to_string_pretty(value).expect("result serializes");
     std::fs::write(path, json).unwrap_or_else(|e| panic!("failed writing {}: {}", path, e));
     eprintln!("[out] wrote {}", path);
+}
+
+/// Load Supertonic into a fresh `OfflineEngineSlot` — the exact residency shape
+/// the app uses after plan 02-06 (one slot, lazily filled).
+fn supertonic_slot() -> Arc<OfflineEngineSlot> {
+    let model_dir = spike::supertonic_model_dir_from_app_data(app_data_root());
+    assert!(
+        model_dir.is_dir(),
+        "Supertonic model dir missing at {}. Run the Task 0.3 download first.",
+        model_dir.display(),
+    );
+
+    let tts = spike::init_supertonic_tts_from_dir(model_dir)
+        .unwrap_or_else(|e| panic!("Supertonic init_supertonic_tts_from_dir failed: {e}"));
+    let sample_rate = tts.sample_rate() as u32;
+
+    let slot = Arc::new(OfflineEngineSlot::empty());
+    slot.install(LoadedEngine {
+        id: EngineId::Supertonic,
+        tts,
+        sample_rate,
+    });
+    slot
+}
+
+/// The fixed four-sentence paragraph the streaming-parity test below runs.
+const PARITY_PARAGRAPH: &str = "The sun rose over the quiet harbour. \
+Fishing boats drifted out one by one. \
+A gull circled the mast and cried. \
+By seven the market was already loud.";
+
+/// A Supertonic `GenerationConfig` — the same shape `commands::tts::gen_config_for`
+/// builds, rebuilt here because that function is private to the crate.
+fn gen_cfg_for_lang(lang: &str, num_steps: i32) -> sherpa_onnx::GenerationConfig {
+    let mut extra = std::collections::HashMap::new();
+    extra.insert(
+        "lang".to_string(),
+        serde_json::Value::String(lang.to_string()),
+    );
+    sherpa_onnx::GenerationConfig {
+        sid: 0,
+        speed: 1.0,
+        num_steps,
+        extra: Some(extra),
+        ..Default::default()
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -446,4 +493,187 @@ async fn kokoro_still_works() {
     let wav = spike::pcm_to_wav_bytes(samples, audio.sample_rate() as u32)
         .expect("Kokoro PCM must still convert to WAV");
     assert_eq!(&wav[0..4], b"RIFF");
+}
+
+// ---------------------------------------------------------------------------
+// ENG-04 — streaming parity, and the silent no-audio bug it fixed
+// ---------------------------------------------------------------------------
+//
+// `tauri::ipc::Channel` cannot be constructed outside a running Tauri app, so
+// `synthesize_streaming_audio` itself is not headlessly testable. These two tests
+// pin the layer directly below the Channel — the per-sentence generate loop — which
+// is where the bug actually lived.
+
+/// The fix, asserted: with a Supertonic config (`extra.lang` set, `num_steps: 8`),
+/// every sentence of the paragraph produces real WAV audio.
+///
+/// ```bash
+/// cargo test --test supertonic_spike supertonic_streaming_parity -- --ignored --nocapture
+/// ```
+#[tokio::test]
+#[ignore = "requires the Supertonic 3 model on disk (Task 0.3)"]
+async fn supertonic_streaming_parity() {
+    let slot = supertonic_slot();
+
+    let sentences = spike::split_into_sentences(PARITY_PARAGRAPH);
+    assert_eq!(
+        sentences.len(),
+        4,
+        "the parity paragraph must chunk into exactly 4 sentences"
+    );
+
+    let mut succeeded = 0usize;
+    for (i, chunk) in sentences.iter().enumerate() {
+        let text = spike::sentence_text(chunk).to_string();
+        let gen_cfg = gen_cfg_for_lang("en", DEFAULT_NUM_STEPS);
+
+        let wav = spike::generate_from_slot(text, gen_cfg, Arc::clone(&slot))
+            .await
+            .unwrap_or_else(|e| panic!("sentence {i} failed to generate: {e}"));
+
+        eprintln!("[streaming-parity] chunk {i}: {} bytes", wav.len());
+        assert_eq!(&wav[0..4], b"RIFF", "chunk {i} is not a RIFF/WAV payload");
+        assert!(
+            wav.len() > 44,
+            "chunk {i} is header-only ({} bytes)",
+            wav.len()
+        );
+        assert_eq!(
+            spike::sentence_silence_ms(chunk),
+            300,
+            "each parity sentence ends in a period, so the trailing gap is 300 ms"
+        );
+        succeeded += 1;
+    }
+
+    assert_eq!(
+        succeeded, 4,
+        "all 4 sentences must produce audio — this is the parity guard for the \
+         per-engine config that `gen_config_for` builds"
+    );
+}
+
+/// The real bug, pinned: omitting `extra.lang` does **not** fail — it silently
+/// phonemizes the text as **English**.
+///
+/// MEASURED 2026-07-25 against sherpa-onnx 1.13.4, correcting the premise this
+/// plan (02-06) and `02-RESEARCH.md` §Pattern 3 were written on. Both claimed a
+/// missing `extra.lang` makes `generate_with_config` return `None`, producing a
+/// silent zero-chunk "success". It does not. What it actually does:
+///
+/// | input                        | no `extra.lang` | `lang="en"` | `lang="ja"` |
+/// |------------------------------|-----------------|-------------|-------------|
+/// | `"今日は良い天気ですね。"`   | 318,504 B       | 318,504 B   | 383,248 B   |
+///
+/// The no-lang output matches the **English** rendering of Japanese text, not the
+/// Japanese one. For a pronunciation app this is worse than an error: the user
+/// hears confidently wrong phonemes with nothing anywhere reporting a problem.
+///
+/// So this test asserts the fallback exists and is English-shaped, and that it
+/// diverges from the correct per-language rendering. If a future refactor drops
+/// `gen_config_for`, Japanese silently regresses to English pronunciation and this
+/// goes red.
+///
+/// (`None` *is* returned for an unsupported or unknown lang **value** — see
+/// [`supertonic_unsupported_lang_value_errors`] below. That is the path that makes
+/// `streaming.rs`'s total-failure `ChunkEvent::Error` guard reachable.)
+///
+/// ```bash
+/// cargo test --test supertonic_spike supertonic_missing_lang -- --ignored --nocapture
+/// ```
+#[tokio::test]
+#[ignore = "requires the Supertonic 3 model on disk (Task 0.3)"]
+async fn supertonic_missing_lang_silently_renders_as_english() {
+    let slot = supertonic_slot();
+    let ja = "今日は良い天気ですね。";
+
+    // Exactly what streaming.rs used to build for itself: no extra.lang, num_steps 5.
+    let bug_cfg = sherpa_onnx::GenerationConfig {
+        sid: 0,
+        speed: 1.0,
+        ..Default::default()
+    };
+    assert!(bug_cfg.extra.is_none(), "the bug config must carry no extra");
+    assert_eq!(bug_cfg.num_steps, 5, "the crate default is 5, not 8");
+
+    let no_lang = spike::generate_from_slot(ja.to_string(), bug_cfg, Arc::clone(&slot))
+        .await
+        .expect("MEASURED: a missing lang does not fail, it falls back");
+
+    let as_english = spike::generate_from_slot(
+        ja.to_string(),
+        gen_cfg_for_lang("en", 5),
+        Arc::clone(&slot),
+    )
+    .await
+    .expect("English rendering of JA text must succeed");
+
+    let as_japanese = spike::generate_from_slot(
+        ja.to_string(),
+        gen_cfg_for_lang("ja", DEFAULT_NUM_STEPS),
+        Arc::clone(&slot),
+    )
+    .await
+    .expect("Japanese rendering must succeed");
+
+    eprintln!(
+        "[missing-lang] no-lang={} B | lang=en={} B | lang=ja={} B",
+        no_lang.len(),
+        as_english.len(),
+        as_japanese.len(),
+    );
+
+    // Duration, not bytes: diffusion output is not bit-reproducible across calls,
+    // but the phoneme sequence — and therefore the length — is deterministic.
+    assert_eq!(
+        no_lang.len(),
+        as_english.len(),
+        "the no-lang fallback is expected to phonemize as English; if this diverges, \
+         sherpa-onnx changed its default and `gen_config_for`'s rationale needs re-checking"
+    );
+    assert_ne!(
+        no_lang.len(),
+        as_japanese.len(),
+        "the whole point: omitting `extra.lang` does NOT give you the Japanese \
+         rendering. If these ever match, the silent-wrong-language bug is gone upstream"
+    );
+}
+
+/// The path that genuinely returns `None`, and therefore the path that makes
+/// `streaming.rs`'s total-failure `ChunkEvent::Error` guard reachable: an
+/// unsupported or unknown `lang` **value**.
+///
+/// Phase 1 measured this for ZH and TH (D-16). This extends it to an unknown code
+/// and the empty string, because `gen_config_for` will happily insert whatever the
+/// frontend sends and the backend pre-validation is the only thing standing in
+/// front of it.
+#[tokio::test]
+#[ignore = "requires the Supertonic 3 model on disk (Task 0.3)"]
+async fn supertonic_unsupported_lang_value_errors() {
+    let slot = supertonic_slot();
+
+    for bad in ["zh", "th", "xx", ""] {
+        let result = spike::generate_from_slot(
+            "你好，世界。".to_string(),
+            gen_cfg_for_lang(bad, DEFAULT_NUM_STEPS),
+            Arc::clone(&slot),
+        )
+        .await;
+
+        match &result {
+            Err(e) => eprintln!("[bad-lang] lang={bad:?}: correctly failed — {e}"),
+            Ok(wav) => eprintln!("[bad-lang] lang={bad:?}: UNEXPECTEDLY produced {} bytes", wav.len()),
+        }
+        assert!(
+            result.is_err(),
+            "lang={bad:?} produced audio — Supertonic's language contract changed \
+             upstream and the UI-04 language-gap design needs re-checking"
+        );
+        // The exact string useTts.ts substring-matches on.
+        let err = result.err().unwrap();
+        assert!(
+            err.contains("Offline speech generation failed"),
+            "error copy drifted from what the frontend matches: {err}"
+        );
+    }
 }

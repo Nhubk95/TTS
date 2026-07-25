@@ -113,7 +113,9 @@ pub fn split_into_sentences(text: &str) -> Vec<SentenceChunk> {
 /// `commands::tts::gen_config_for`, because the correct config is per-engine:
 /// Supertonic needs `extra.lang` and `num_steps: 8`, Kokoro needs neither. This
 /// function used to construct the config itself from `sid` plus
-/// `..Default::default()`, which meant every Supertonic sentence returned `None`.
+/// `..Default::default()`, which meant Supertonic received no language at all and
+/// silently phonemized every sentence as English (MEASURED — see
+/// `tests/supertonic_spike.rs::supertonic_missing_lang_silently_renders_as_english`).
 /// Nothing in this file constructs a config any more — that is deliberate.
 pub async fn synthesize_streaming_audio(
     text: String,
@@ -185,9 +187,15 @@ pub async fn synthesize_streaming_audio(
         }
 
         // Total failure must not look like success. Without this guard, every
-        // sentence returning `None` — exactly what Supertonic does when
-        // `extra.lang` is missing — emitted `Finished { total_chunks: 0 }`: a
+        // sentence returning `None` emitted `Finished { total_chunks: 0 }`: a
         // successful-looking result with no audio and no error anywhere.
+        //
+        // Reachable whenever Supertonic gets an unsupported or unknown `extra.lang`
+        // VALUE — MEASURED for "zh", "th", "xx" and "" in
+        // `tests/supertonic_spike.rs::supertonic_unsupported_lang_value_errors`.
+        // That is the ZH/TH path UI-04 covers in the frontend and
+        // `validate_language` covers in the backend; this is the last line of defence
+        // if both are bypassed.
         if chunk_index == 0 && failed > 0 {
             eprintln!("Streaming synthesis produced no audio: {failed} sentence(s) failed");
             let _ = channel.send(ChunkEvent::Error {

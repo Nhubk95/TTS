@@ -11,8 +11,15 @@ use std::sync::Arc;
 /// ENG-04 / D-15. Per-engine generation config.
 ///
 /// `GenerationConfig::default()` gives `num_steps: 5` and `extra: None`. For Supertonic that
-/// means no language and the wrong step count: `generate_with_config` returns `None` for every
-/// sentence, which the streaming loop used to skip silently. Both values MUST be set per engine.
+/// means no language and the wrong step count, and the failure is SILENT rather than loud:
+/// MEASURED against sherpa-onnx 1.13.4, omitting `extra.lang` does not error — it phonemizes
+/// the text as **English**. Japanese input rendered with no lang is byte-length-identical to the
+/// same input rendered with `lang="en"`, and differs from `lang="ja"`. For a pronunciation app
+/// that is worse than an error: confidently wrong phonemes, nothing reported.
+/// Pinned by `tests/supertonic_spike.rs::supertonic_missing_lang_silently_renders_as_english`.
+///
+/// An unsupported or unknown lang *value* ("zh", "th", "xx", "") DOES return `None` — that is
+/// what [`validate_language`] and the streaming total-failure guard exist for.
 ///
 /// `speed` stays 1.0 for both engines on purpose: speed never reaches Rust. `useTts.ts` passes it
 /// to `playAudio()`, which sets `AudioBufferSourceNode.playbackRate` with `preservesPitch = true`.
