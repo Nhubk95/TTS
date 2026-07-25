@@ -29,3 +29,12 @@ dotenvy = "0.15"
 tokio = { version = "1.0", features = ["full"] }
 sherpa-onnx = "1.13.2"
 hound = "3.5.1"
+
+# Model download / install (Phase 2). Versions pinned deliberately:
+sha2 = "0.10"    # DL-04. 0.10.9 is ALREADY compiled here via tauri-codegen; 0.11 would add a second `digest` tree for no benefit.
+tar = "0.4"      # already at 0.4.45 in Cargo.lock via sherpa-onnx-sys build-deps
+bzip2 = "0.6"    # 0.6's default backend is the pure-Rust libbz2-rs-sys — no C toolchain on the runtime path (Windows-friendly)
+fs4 = "1.1"      # D-06 free-space precheck: crate-root `available_space(path)`, no feature flag needed
+
+[dev-dependencies]
+tempfile = "3"   # filesystem fixtures for the models/* unit tests
