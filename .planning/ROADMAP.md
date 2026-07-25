@@ -60,10 +60,23 @@ Plans:
   4. Switching offline engines releases the previous engine before loading the new one — process RSS after Kokoro → Supertonic → Kokoro round-trips does not exceed the single-engine peak measured in Phase 1 (single-active policy enforced; Pitfall #5)
   5. An existing v1.0 user upgrading to v1.1 launches the app and finds their previous engine setting auto-migrated (`engine: "offline"` → `engine: "kokoro"`) with no data loss; restarting the app preserves their engine choice and their per-engine, per-language voice choices
   6. The user can remove the downloaded Supertonic model from settings and reclaim the disk space; model files live under the OS-appropriate `AppDataDir`, never inside the app bundle and never in `~/.cache` (Pitfall #11)
-**Plans**: TBD
+**Plans**: 14 plans (7 waves)
 
 Plans:
-- [ ] 02-01: TBD (run `/gsd:plan-phase 2` to break down)
+- [ ] 02-01-PLAN.md — Frontend logic foundations: jest-dom test setup, `src/lib/engines.ts` (EngineId, per-engine languages, speed clamp, streaming thresholds), pure `migrateAppState` v0→v2 migrator, all unit-tested
+- [ ] 02-02-PLAN.md — `OfflineEngineSlot` single-active engine slot + `EngineId`, `AppHandle`-free `init_kokoro_from_dir` core, ignored round-trip RSS probe + early D-28 memory measurement checkpoint
+- [ ] 02-03-PLAN.md — Cargo deps (sha2/tar/bzip2/fs4/tempfile) + `models/manifest.rs` single source of truth (123 MB transfer / 139 MB disk) + `models/store.rs` status/size/remove/free-space
+- [ ] 02-04-PLAN.md — D-17 listen harness for all 10 Supertonic sids, human listen checkpoint, `src/lib/supertonicVoices.ts` with the verified Male/Female mapping
+- [ ] 02-05-PLAN.md — Resumable downloader: `download_with_range` (206/200/416/oversized-part branches), streaming `verify_sha256`, staged atomic `install_from_archive`, `download_and_install` one-silent-retry orchestrator, local HTTP double + in-test tarball fixture
+- [ ] 02-06-PLAN.md — De-eager the `setup` hook, `EngineId` dispatcher with lazy load, per-engine `GenerationConfig` (`extra.lang` + `num_steps: 8`) fixing the silent no-audio bug, `release_offline_engine`, retire `test_supertonic`, extend the spike harness with streaming-parity tests
+- [ ] 02-07-PLAN.md — appStore v2: nested `selectedVoices[engine][lang]`, `lastSupertonicVoice` seed, non-persisted download slice, `version: 2` + `migrate` + `partialize`, D-23/D-30 speed clamp write-back, hydration round-trip tests
+- [ ] 02-08-PLAN.md — `commands/models.rs`: `model_status`, `check_model_free_space`, throttled `start_model_download` over a `Channel<DownloadEvent>`, `cancel_model_download`, `remove_model` (releases the engine first), all registered in `lib.rs`
+- [ ] 02-09-PLAN.md — Unify voice catalogues behind `getVoicesFor(engine, lang)` / `formatVoiceName`, rewrite `VoiceSelector` for three engines with per-engine memory and D-20 seeding
+- [ ] 02-10-PLAN.md — `hasLanguageGap`/`languageGapMessage`/`languageGapTooltip`, per-engine `SpeedSelector` with clamp tooltip and the offline-disable bug fix, two-variant `QualityIndicator` (JA note + ZH/TH gap with `Switch to Kokoro`), gap-aware `PlayButton`
+- [ ] 02-11-PLAN.md — `ui/progress`, typed model command wrappers, `modelManager` controller singleton, `ModelManagerDialog` (all seven states), background `DownloadIndicator` pill, Settings "Offline models" section with two-step Remove
+- [ ] 02-12-PLAN.md — Three-option `EngineSelector` with deferred commit, `useEngineSelection` (stop → abort → release → verify → commit, auto-switch + ready toast on install), engine-aware `useTts` with per-engine streaming threshold and the D-14 re-download toast
+- [ ] 02-13-PLAN.md — `[stream-latency]` instrumentation, D-16 first-audio measurement across the 7 languages (human checkpoint), commit the measured `STREAMING_THRESHOLD_CHARS.supertonic` with its evidence
+- [ ] 02-14-PLAN.md — macOS full manual pass (download e2e, resume, airplane-mode offline proof, GUI RSS, migration, removal), Windows pass (D-31), write `02-VERIFICATION.md`
 
 ### Phase 3: Japanese Quality Validation
 **Goal**: Produce a defensible, evidence-backed answer to "is Supertonic actually better than Kokoro for Japanese in this app?" — gating the v1.2 JA-default decision without making any user-facing claim in v1.1
