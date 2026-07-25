@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Supertonic Engine
 status: unknown
-stopped_at: Completed 02-07-PLAN.md
-last_updated: "2026-07-25T14:27:29.460Z"
+stopped_at: Completed 02-08-PLAN.md
+last_updated: "2026-07-25T14:45:32.910Z"
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 15
-  completed_plans: 8
+  completed_plans: 9
 ---
 
 # Project State
@@ -24,7 +24,7 @@ See: .planning/PROJECT.md (updated 2026-05-16)
 ## Current Position
 
 Phase: 02 (engine-management-model-manager) — EXECUTING
-Plan: 8 of 14
+Plan: 9 of 14
 
 ## Completed Milestones
 
@@ -64,6 +64,7 @@ Plan: 8 of 14
 | Phase 02 P05 | 12min | 3 tasks | 3 files |
 | Phase 02 P06 | 17min | 3 tasks | 9 files |
 | Phase 02 P07 | 13min | 2 tasks | 3 files |
+| Phase 02 P08 | 9min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -121,6 +122,10 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 - [Phase 02]: 02-07: only setEngine and setSelectedLanguage clamp speed, each for the one language in view (D-30); setSpeedForLanguage stays unclamped write-through so a legitimate Kokoro 0.5 is never rewritten — do not add a third clamp site in 02-10
 - [Phase 02]: 02-07: tsc --noEmit is now deliberately RED (10 errors in EngineSelector, QualityIndicator, VoiceSelector x5, useTts x3) — all are retired 'offline' literals or flat-map indexing; the verbatim punch list is in 02-07-SUMMARY.md and is owned by 02-09/02-10/02-11/02-12. SpeedSelector does NOT error despite the plan predicting it
 - [Phase 02]: 02-07: zustand writes the migrated payload back to storage during rehydration itself, so a v1.0 user's localStorage is v2 before they click anything — 02-14's manual upgrade test gets one shot per installed payload and must reinstall the fixture via devtools to re-run
+- [Phase 02]: 02-08: download progress throttled to 1 MiB OR 250 ms (named constants), with the first and completing samples always emitted — ~15,000 chunk callbacks become ~123 IPC events
+- [Phase 02]: 02-08: download.rs's extract: prefix maps to UI kind 'integrity', not a sixth kind — an unreadable tarball is indistinguishable from a corrupted download to the user
+- [Phase 02]: 02-08: DownloadCancelState gained in_progress (RAII-cleared) — D-25's two download entry points would otherwise interleave appends on the same .part and fail SHA-256
+- [Phase 02]: 02-08: dead_code warnings 21 -> 1; the survivor is ModelManifest::{id, display_name}, deliberately un-allowed (no Rust consumer until a second model or manifest-driven label exists)
 
 ### Blockers/Concerns
 
@@ -139,6 +144,6 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 
 ## Session Continuity
 
-Last session: 2026-07-25T14:27:29.457Z
-Stopped at: Completed 02-07-PLAN.md
+Last session: 2026-07-25T14:45:32.907Z
+Stopped at: Completed 02-08-PLAN.md
 Resume: run `/gsd:plan-phase 1` to break down the sherpa-onnx Supertonic Integration Spike
