@@ -1,10 +1,11 @@
 ---
 phase: 2
 slug: engine-management-model-manager
-status: draft
-nyquist_compliant: false
+status: approved
+nyquist_compliant: true
 wave_0_complete: false
 created: 2026-07-25
+approved: 2026-07-25
 ---
 
 # Phase 2 — Validation Strategy
@@ -50,7 +51,7 @@ created: 2026-07-25
 | UI-01 / ENG-01 | Selector renders three options; `EngineId::parse` maps `"offline"`→Kokoro and rejects garbage | unit | `npx vitest run src/components` · `cd src-tauri && cargo test --lib engine` | ❌ W0 | ⬜ pending |
 | DL-01 / DL-06 | `model_status` → `Missing` / `Partial{n}` / `Installed`; a dir missing one of the 7 required files reads `Missing`, not `Installed` | unit | `cd src-tauri && cargo test model_status` | ❌ W0 (`tempfile` fixtures) | ⬜ pending |
 | DL-02 / D-29 | Progress emits percent + bytes against the **123 MB transfer** denominator; disk-size string uses 139 MB | unit | `cd src-tauri && cargo test progress` | ❌ W0 | ⬜ pending |
-| DL-03 | Range resume appends from `.part`; `200` response truncates and restarts; `416` discards; oversized `.part` discarded | integration | `cd src-tauri && cargo test --test model_download` | ❌ W0 (needs a local HTTP double) | ⬜ pending |
+| DL-03 | Range resume appends from `.part`; `200` response truncates and restarts; `416` discards; oversized `.part` discarded | unit | `cd src-tauri && cargo test --lib download` | ❌ W0 (local `TcpListener` HTTP double) | ⬜ pending |
 | DL-04 / D-08 | `verify_sha256` accepts the true digest, rejects a flipped byte; first mismatch retries silently, second surfaces the error | unit | `cd src-tauri && cargo test verify_sha256` | ❌ W0 | ⬜ pending |
 | DL-05 | `remove_model` deletes the dir, `*.part`, `*.tar.bz2`, `.staging-*` | unit | `cd src-tauri && cargo test remove_model` | ❌ W0 | ⬜ pending |
 | DL-06 | Extraction produces all 7 required files under `dir_name`; staging dir is gone; final path is under AppData | unit | `cd src-tauri && cargo test install_from_archive` | ❌ W0 (~2 KB in-test `.tar.bz2` fixture) | ⬜ pending |
@@ -93,11 +94,13 @@ created: 2026-07-25
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 30s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies — verified by gsd-plan-checker across all 14 plans
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references — no `<automated>MISSING</automated>` exists in any plan
+- [x] No watch-mode flags
+- [x] Feedback latency < 30s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** approved 2026-07-25 (gsd-plan-checker: VERIFICATION PASSED, 14 plans / 7 waves)
+
+**`wave_0_complete` stays `false`** — the nine Wave 0 gaps above are *assigned* (02-01 covers the jest-dom blocker, `engines.ts`, and `migrations.ts`; 02-03 adds `tempfile` + the manifest/store fixtures; 02-05 builds the `.tar.bz2` fixture and HTTP double; 02-04 adds the listen harness) but not yet *executed*. Flip it during execution once those land.
