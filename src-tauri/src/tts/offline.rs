@@ -11,6 +11,11 @@ use sherpa_onnx::{
 
 use super::normalize::normalize_numbers;
 
+/// Minimum files that must exist before attempting to build the Kokoro engine.
+pub const KOKORO_REQUIRED_FILES: &[&str] = &["model.onnx", "voices.bin", "tokens.txt"];
+/// The bundled Kokoro model directory name.
+pub const KOKORO_MODEL_DIRNAME: &str = "kokoro-multi-lang-v1_0";
+
 pub struct TtsEngineState {
     pub engine: Arc<Mutex<Option<OfflineTts>>>,
 }
@@ -66,6 +71,15 @@ fn get_model_dir(app: &AppHandle) -> Result<PathBuf, String> {
         model_dir.display(),
         flat_model_dir.display()
     ))
+}
+
+/// Tauri-free core: build the Kokoro engine from an already-resolved directory.
+///
+/// Kept public and `AppHandle`-free so the lazy-load path (ENG-05) and the headless
+/// harness both drive the exact same construction. Mirrors
+/// `supertonic::init_engine_from_dir`.
+pub fn init_kokoro_from_dir(_model_dir: PathBuf) -> Result<OfflineTts, String> {
+    unimplemented!("Task 2 GREEN")
 }
 
 /// Initialize the sherpa-onnx Kokoro TTS engine.
@@ -222,5 +236,56 @@ mod tests {
         assert!(wav_data.len() > 44); // 44 bytes minimum for wav header
         assert_eq!(&wav_data[0..4], b"RIFF");
         assert_eq!(&wav_data[8..12], b"WAVE");
+    }
+
+    #[test]
+    fn kokoro_required_files_are_the_three_load_bearing_ones() {
+        assert_eq!(
+            KOKORO_REQUIRED_FILES,
+            &["model.onnx", "voices.bin", "tokens.txt"]
+        );
+    }
+
+    #[test]
+    fn kokoro_model_dirname_matches_the_bundled_directory() {
+        assert_eq!(KOKORO_MODEL_DIRNAME, "kokoro-multi-lang-v1_0");
+    }
+
+    #[test]
+    fn init_kokoro_from_dir_reports_the_missing_model_file() {
+        // `OfflineTts` is not `Debug`, so `expect_err` is unavailable here.
+        let err = match init_kokoro_from_dir(PathBuf::from("/definitely/not/here")) {
+            Err(e) => e,
+            Ok(_) => panic!("a nonexistent directory must not yield an engine"),
+        };
+        assert!(
+            err.contains("model.onnx"),
+            "error must name the missing file, got: {err}"
+        );
+    }
+
+    /// `tempfile` is not a dev-dependency of this crate yet (plan 02-03 adds it),
+    /// so the scratch directory is built and cleaned up by hand.
+    fn scratch_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("kokoro-test-{}-{}", tag, std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir must be creatable");
+        dir
+    }
+
+    #[test]
+    fn init_kokoro_from_dir_errors_rather_than_panics_on_empty_model_files() {
+        let dir = scratch_dir("zero-byte");
+        for name in KOKORO_REQUIRED_FILES {
+            std::fs::write(dir.join(name), b"").expect("zero-byte fixture must be writable");
+        }
+
+        let result = init_kokoro_from_dir(dir.clone());
+
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            result.is_err(),
+            "zero-byte model files must fail to build an engine"
+        );
     }
 }
