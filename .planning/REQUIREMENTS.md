@@ -22,11 +22,14 @@ Requirements for adding **Supertonic** as a third TTS engine alongside Google Cl
 ### Model Download
 
 - [ ] **DL-01**: When user selects Supertonic for the first time, app prompts to download the model
+      <br>*Partial (02-03): `model_status_at` classifies Missing/Partial/Installed (all 7 required files, not `dir.exists()`), which is what decides whether the prompt fires. The prompt itself is 02-08 (command) + 02-11/02-13 (dialog).*
 - [ ] **DL-02**: Download UI shows progress (percent, MB downloaded), supports cancel, and reports errors clearly
 - [ ] **DL-03**: Interrupted downloads resume from the last completed byte (HTTP Range)
 - [ ] **DL-04**: Downloaded model files are integrity-checked (SHA-256) after download completes
 - [ ] **DL-05**: User can remove the downloaded Supertonic model from settings to free disk space
+      <br>*Partial (02-03): `remove_model_at` deletes the extracted dir, the `.part`, the stray Phase-1 `.tar.bz2` and every `.staging-*`, returning bytes reclaimed. The Settings row, confirm step and engine unload are 02-08/02-11.*
 - [ ] **DL-06**: Model files are stored in OS-appropriate AppData directory, not in the app bundle
+      <br>*Partial (02-03): `models_dir_from_app_data` derives `<app_data>/models/supertonic` from the same `SUPERTONIC_SUBDIR` the engine loads from (asserted equal to `supertonic_model_dir_from_app_data`), and `tauri.conf.json` still carries no Supertonic entry. Files are actually written there by 02-05.*
 
 ### UI Extensions
 
@@ -98,12 +101,12 @@ Which phases cover which requirements.
 | ENG-03 | Phase 1 | Partial — on-device proven; offline (no-network) run outstanding |
 | ENG-04 | Phase 2 | Pending |
 | ENG-05 | Phase 2 | Partial (02-02) — `OfflineEngineSlot` makes single residency structural and is unit- + real-engine-tested; lazy init and release-on-selection are 02-06/02-12, and the GUI RSS measurement (D-28) is 02-14. **Measured caveat:** releasing an engine does not return RSS to the OS (ONNX arena) — ROADMAP SC #4 amended accordingly |
-| DL-01 | Phase 2 | Pending |
+| DL-01 | Phase 2 | Partial (02-03) — status classification (the prompt's trigger) lands unit-tested against all 8 coexisting-artifact layouts; command is 02-08, dialog is 02-11/02-13 |
 | DL-02 | Phase 2 | Pending |
 | DL-03 | Phase 2 | Pending |
 | DL-04 | Phase 2 | Pending |
-| DL-05 | Phase 2 | Pending |
-| DL-06 | Phase 2 | Pending |
+| DL-05 | Phase 2 | Partial (02-03) — `remove_model_at` reclaims all four artifact kinds and leaves `read_dir` empty; Settings UI + engine unload are 02-08/02-11 |
+| DL-06 | Phase 2 | Partial (02-03) — AppData path helper + the Pitfall-3 `bundle.resources` invariant hold; 02-05 writes the files |
 | UI-01 | Phase 2 | Pending |
 | UI-02 | Phase 2 | Pending |
 | UI-03 | Phase 2 | Partial (02-01) — `SPEED_OPTIONS`/`clampSpeedForEngine` (0.7 floor) land unit-tested; `SpeedSelector` wiring is 02-10 |

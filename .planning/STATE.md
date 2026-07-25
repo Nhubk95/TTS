@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Supertonic Engine
 status: unknown
-stopped_at: Completed 02-02-PLAN.md
-last_updated: "2026-07-25T12:25:12.143Z"
+stopped_at: Completed 02-03-PLAN.md
+last_updated: "2026-07-25T12:56:35.283Z"
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 15
-  completed_plans: 3
+  completed_plans: 4
 ---
 
 # Project State
@@ -24,7 +24,7 @@ See: .planning/PROJECT.md (updated 2026-05-16)
 ## Current Position
 
 Phase: 02 (engine-management-model-manager) — EXECUTING
-Plan: 3 of 14
+Plan: 4 of 14
 
 ## Completed Milestones
 
@@ -59,6 +59,7 @@ Plan: 3 of 14
 | Phase 01 P01 | 95min | 8 tasks | 8 files |
 | Phase 02 P01 | 6min | 3 tasks | 6 files |
 | Phase 02 P02 | 32min | 4 tasks | 6 files |
+| Phase 02 P03 | 13min | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -96,6 +97,10 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 - [Phase 02]: OfflineEngineSlot is the ONLY place an offline engine can be resident; every lock site recovers a poisoned guard via into_inner() so a panicking synthesis can never strand an engine
 - [Phase 02]: Releasing an ONNX engine does NOT return RSS to the OS (Supertonic: 0.06 MB returned; round trip ends at 868-937 MB). ONNX arena allocator, no enable_cpu_mem_arena knob in sherpa-onnx 1.13.4. Subprocess hosting is the only lever - deferred to v1.2
 - [Phase 02]: D-28's GUI RSS measurement is NOT closed by 02-02's headless probe (test binary, no WebView/Tauri runtime) - plan 02-14 still owns it
+- [Phase 02]: models/manifest.rs SUPERTONIC_3 is the single source of truth for D-29's two figures: archive_bytes 128,774,318 (123 MB transfer) and extracted_bytes 145,316,356 (139 MB disk); format_mb is the only byte-to-MB conversion in Rust and neither number may be restated anywhere else
+- [Phase 02]: manifest.rs references crate::tts::supertonic::* for URL/dir_name/required_files rather than consolidating them - supertonic.rs owns upstream release identity, manifest.rs owns the numbers and derived filenames
+- [Phase 02]: Model status is a flat ModelStatusInfo struct, not a tagged enum, so every state carries both D-29 figures; Installed requires all 7 required_files (never dir.exists()) and a .part at or over archive_bytes reports Missing so no unsatisfiable Range is sent
+- [Phase 02]: bzip2 pinned to 0.6 (pure-Rust libbz2-rs-sys 0.2.5) despite Cargo.lock now carrying two bzip2 majors - 0.4 is only a sherpa-onnx-sys build-dep, and 0.6 keeps the shipped binary free of a C toolchain requirement on Windows
 
 ### Blockers/Concerns
 
@@ -114,6 +119,6 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 
 ## Session Continuity
 
-Last session: 2026-07-25T12:25:12.140Z
-Stopped at: Completed 02-02-PLAN.md
+Last session: 2026-07-25T12:56:12.212Z
+Stopped at: Completed 02-03-PLAN.md
 Resume: run `/gsd:plan-phase 1` to break down the sherpa-onnx Supertonic Integration Spike

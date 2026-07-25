@@ -66,7 +66,7 @@ Plans:
 Plans:
 - [x] 02-01-PLAN.md — Frontend logic foundations: jest-dom test setup, `src/lib/engines.ts` (EngineId, per-engine languages, speed clamp, streaming thresholds), pure `migrateAppState` v0→v2 migrator, all unit-tested
 - [x] 02-02-PLAN.md — `OfflineEngineSlot` single-active engine slot + `EngineId`, `AppHandle`-free `init_kokoro_from_dir` core, ignored round-trip RSS probe + early D-28 memory measurement checkpoint
-- [ ] 02-03-PLAN.md — Cargo deps (sha2/tar/bzip2/fs4/tempfile) + `models/manifest.rs` single source of truth (123 MB transfer / 139 MB disk) + `models/store.rs` status/size/remove/free-space
+- [x] 02-03-PLAN.md — Cargo deps (sha2/tar/bzip2/fs4/tempfile) + `models/manifest.rs` single source of truth (123 MB transfer / 139 MB disk) + `models/store.rs` status/size/remove/free-space
 - [ ] 02-04-PLAN.md — D-17 listen harness for all 10 Supertonic sids, human listen checkpoint, `src/lib/supertonicVoices.ts` with the verified Male/Female mapping
 - [ ] 02-05-PLAN.md — Resumable downloader: `download_with_range` (206/200/416/oversized-part branches), streaming `verify_sha256`, staged atomic `install_from_archive`, `download_and_install` one-silent-retry orchestrator, local HTTP double + in-test tarball fixture
 - [ ] 02-06-PLAN.md — De-eager the `setup` hook, `EngineId` dispatcher with lazy load, per-engine `GenerationConfig` (`extra.lang` + `num_steps: 8`) fixing the silent no-audio bug, `release_offline_engine`, retire `test_supertonic`, extend the spike harness with streaming-parity tests
