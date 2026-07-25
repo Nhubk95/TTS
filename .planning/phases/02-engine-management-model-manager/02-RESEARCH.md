@@ -355,7 +355,21 @@ pub enum ModelStatus {
 
 ### Pattern 3: Per-engine `GenerationConfig` in the streaming path (ENG-04, D-15/D-16)
 
-**What:** `streaming.rs::synthesize_streaming_audio` is already engine-agnostic in its signature (it takes `Arc<Mutex<Option<OfflineTts>>>`), but its body hardcodes `GenerationConfig { sid, speed: 1.0, ..Default::default() }`. For Supertonic that silently means `num_steps: 5` and **no `extra.lang`** — Phase 1 proved a missing/invalid lang makes `generate_with_config` return `None`, and this loop's `None => continue` would skip every sentence and emit `Finished { total_chunks: 0 }`: a silent no-audio bug with no error surfaced.
+**What:** `streaming.rs::synthesize_streaming_audio` is already engine-agnostic in its signature (it takes `Arc<Mutex<Option<OfflineTts>>>`), but its body hardcodes `GenerationConfig { sid, speed: 1.0, ..Default::default() }`. For Supertonic that silently means `num_steps: 5` and **no `extra.lang`**.
+
+> ### ⚠ CORRECTED 2026-07-25 by measurement during plan 02-06 — read this before quoting the paragraph below
+>
+> This section originally claimed that a **missing** `extra.lang` makes `generate_with_config` return `None`, producing a silent zero-chunk "success". **That is wrong.** Plan 02-06 wrote the specified regression test, ran it against the real model on sherpa-onnx 1.13.4, and it failed — the call returned 451,012 bytes of audio.
+>
+> **What actually happens:** omitting `extra.lang` falls back to **English phonemization**. Japanese text with no lang is byte-length-identical to the same text with `lang="en"` (318,504 B) and diverges from `lang="ja"` (383,248 B). Korean shows the same split. So the bug is **silently-wrong-audio**, not silent-no-audio — which is the worse failure for a pronunciation app, because silence gets reported by the user while wrong phonemes get trusted.
+>
+> **What genuinely returns `None`** is an unsupported lang *value* — `"zh"`, `"th"`, `"xx"` and `""` all verified. That is what justifies the `ChunkEvent::Error` guard, not a missing key.
+>
+> **The fix below is unchanged and still correct** — only the characterisation of the symptom changes. The regression test is named `supertonic_missing_lang_silently_renders_as_english`, not `..._produces_no_audio`.
+>
+> Also measured in 02-06: **`num_steps` 5 vs 8 changes the waveform but not its length** (260,788 B either way), so it carries no latency signal. D-16's per-engine streaming threshold (plan 02-13) cannot be inferred from `num_steps` and must be measured directly.
+>
+> Evidence: `02-06-SUMMARY.md`. Original claim traced to Phase 1's ZH/TH probe, which tested unsupported lang *values* and was over-generalised here to a missing key.
 
 **Fix:** pass the config in, don't build it inside.
 
