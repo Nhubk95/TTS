@@ -91,7 +91,7 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 - [Phase 01]: Spike exercised headlessly via cargo test (tests/supertonic_spike.rs) instead of the devtools console; test_supertonic command retained and both paths share identical cores
 - [Phase 01]: Supertonic model is ~139 MB (not the ~400 MB researched) - Phase 2 Model Manager sizing must use the real figure
 - [Phase 01]: Engine advertises 31 languages; v1.1 exposing 7 is a product choice, not an engine limit - open question for v1.2
-- [Phase 01]: OpenRAIL-M LICENSE ships inside the model tarball - Phase 4 LIC-01 can source it from AppData
+- [Phase 01]: ⚠ CORRECTION — the LICENSE inside the model tarball is **MIT (sample code)**, NOT OpenRAIL-M (model weights). Phase 4 LIC-01 must fetch OpenRAIL-M from https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE; sourcing it from AppData would ship the wrong license text.
 
 ### Blockers/Concerns
 
@@ -102,6 +102,7 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 - ENG-03 'no network calls' is satisfied-by-construction only - no physically-offline run was performed. Phase 2 should close with a firewalled CI job before the claim ships.
 - GUI-app RSS and Kokoro UI playback never measured (GUI session aborted). Phase 2 ENG-05 must measure the real app; Phase 1 has test-process RSS only (~271 MB/engine).
 - sid -> M1-M5/F1-F5 Supertonic voice-name mapping still unresolved; Phase 2 UI-02 must spot-listen to assign names.
+- ⚠ **NEW (found by verifier, not disclosed during execution):** the `lib.rs` setup hook now initializes Kokoro **and** Supertonic in the same block, so on any machine with both models present the GUI holds two engines resident from launch (~+280 MB). Plan-conformant and harmless to end users today (missing model falls back to `uninitialized()`), but in direct tension with ENG-05's single-active policy — and it makes the un-measured GUI RSS a worst case rather than a typical one. **Phase 2 must make offline-engine init lazy.**
 
 ### Roadmap Evolution
 

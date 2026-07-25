@@ -13,7 +13,8 @@ Requirements for adding **Supertonic** as a third TTS engine alongside Google Cl
       <br>*Phase 1: backend half done — engine reachable via the `test_supertonic` command. The user-facing selector is Phase 2, so this stays open.*
 - [ ] **ENG-02**: Supertonic synthesizes speech for 7 languages: EN, JA, KO, FR, DE, ES, VI
       <br>*Phase 1 proved all 7 synthesize (70/70 coverage matrix); remains open until exposed in the UI (Phase 2).*
-- [x] **ENG-03**: Supertonic engine runs entirely on-device with no network calls during synthesis
+- [ ] **ENG-03**: Supertonic engine runs entirely on-device with no network calls during synthesis <!-- Partial: on-device synthesis proven in Phase 1 (70/70 + 50/50 from local model files). "No network calls" is satisfied-by-construction only — no physically-offline run was performed. Close with a firewalled/offline run. -->
+
       <br>*Phase 1: on-device confirmed (local AppData model, in-process CPU ONNX, no HTTP client). The "no network calls" clause is satisfied-by-construction — a physically-offline run was not performed; Phase 2 should close it with a firewalled CI job.*
 - [ ] **ENG-04**: Supertonic streaming playback uses the same sentence-chunking + progress callback pattern as Kokoro
 - [ ] **ENG-05**: Only one offline engine is loaded in memory at a time (single-active policy); switching engines releases the previous one
@@ -94,7 +95,7 @@ Which phases cover which requirements.
 |-------------|-------|--------|
 | ENG-01 | Phase 2 (backend reach proved in Phase 1) | Partial — backend reachable via `test_supertonic`; user-facing selector is Phase 2 |
 | ENG-02 | Phase 2 | Pending |
-| ENG-03 | Phase 1 | Complete |
+| ENG-03 | Phase 1 | Partial — on-device proven; offline (no-network) run outstanding |
 | ENG-04 | Phase 2 | Pending |
 | ENG-05 | Phase 2 | Pending |
 | DL-01 | Phase 2 | Pending |

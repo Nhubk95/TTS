@@ -9,12 +9,59 @@ sherpa_onnx_version: "1.13.4 (manifest pin 1.13.2)"
 supertonic_model: sherpa-onnx-supertonic-3-tts-int8-2026-05-11
 decision: proceed
 decision_status: final
+verified: 2026-07-25T04:52:16Z
+verifier: gsd-verifier (independent, post-execution)
+status: gaps_found
+score: 6/7 must-have truths fully verified (1 partial)
+gaps:
+  - truth: "Supertonic synthesizes audible audio on macOS with no network calls during synthesis"
+    status: partial
+    reason: "Audibility is human-confirmed and the on-device path is confirmed by code inspection, but the 'no network calls' clause was never observed under a physically-disconnected run. REQUIREMENTS.md nonetheless marks ENG-03 [x] Complete, which reads stronger than the evidence behind it."
+    artifacts:
+      - path: ".planning/REQUIREMENTS.md"
+        issue: "ENG-03 checkbox is [x] Complete while its own inline annotation admits the defining clause is satisfied-by-construction only"
+    missing:
+      - "Run `cargo test --test supertonic_spike listen_check -- --ignored` (or the coverage matrix) with the network physically disabled / in a firewalled CI job, and record the result"
+      - "Until then, either downgrade ENG-03 to Partial in the traceability table or make the checkbox's caveat unmissable"
+  - truth: "Phase 1's recorded findings are accurate enough for Phases 2-4 to build on"
+    status: failed
+    reason: "The LICENSE shipped inside the model tarball is the MIT license for Supertone's sample code (20 lines, 'Copyright (c) 2025 Supertone Inc.'), NOT the OpenRAIL-M model license. The model's own README explicitly separates the two. The report, SUMMARY and STATE all record it as OpenRAIL-M and instruct Phase 4 to source LIC-01 from the AppData model directory, which would ship the wrong license text for a legal-compliance requirement."
+    artifacts:
+      - path: ".planning/phases/01-supertonic-integration-spike/01-VERIFICATION.md"
+        issue: "'Bonus finding: OpenRAIL-M license already on disk' - corrected in place by this verification"
+      - path: ".planning/phases/01-supertonic-integration-spike/01-01-SUMMARY.md"
+        issue: "Lines ~81 and ~187 still claim the OpenRAIL-M LICENSE ships inside the tarball"
+      - path: ".planning/STATE.md"
+        issue: "Accumulated Context carries '[Phase 01]: OpenRAIL-M LICENSE ships inside the model tarball - Phase 4 LIC-01 can source it from AppData'"
+    missing:
+      - "Correct the claim in 01-01-SUMMARY.md and STATE.md to: the tarball ships MIT (sample-code) LICENSE; the OpenRAIL-M model license must be fetched from https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE"
+      - "Carry the corrected fact into Phase 4 LIC-01 so the bundled `resources/licenses/supertonic-MODEL-LICENSE` is the OpenRAIL-M text, not MIT"
+human_verification:
+  - test: "Run the spike (or listen_check) with Wi-Fi off / in a network-isolated container"
+    expected: "Synthesis still succeeds - closes ENG-03's 'no network calls' clause empirically"
+    why_human: "Requires controlling the machine's network state; cannot be asserted from the codebase"
+  - test: "Launch the GUI app with the Supertonic model present and record RSS with both engines resident"
+    expected: "A real GUI-app memory figure for ENG-05 sizing (test-process RSS is 271-294 MB per engine)"
+    why_human: "Requires running the Tauri app and observing process memory"
+    deferred_to: "Phase 2 (accepted deferral)"
+  - test: "Play Kokoro audio through the existing app UI after the sherpa-onnx 1.13.4 bump"
+    expected: "Playback unchanged - closes the regression gate above the engine boundary"
+    why_human: "UI playback path cannot be exercised headlessly"
+    deferred_to: "Phase 2 (accepted deferral)"
 ---
 
 # Phase 1 — sherpa-onnx Supertonic 3 Integration Spike: Verification
 
 > **Scope reduction (per CONTEXT D-04):** macOS-only for Phase 1. Windows + Linux
 > verification deferred to Phase 2. ROADMAP SC #1 read accordingly.
+
+> **Independent verification (gsd-verifier, 2026-07-25):** this report was checked
+> against the codebase and the raw evidence rather than accepted as written. Every
+> quantitative claim below reproduces (three spike tests were re-run from scratch);
+> the executor's disclosures are accurate and not overstated. Two corrections were
+> found and are recorded in **"Independent Verification"** at the end of this
+> document - one of them (the model tarball's LICENSE is **MIT**, not OpenRAIL-M)
+> is corrected in place below because Phase 4 would otherwise inherit it.
 
 > **Decision status: FINAL.** Every automated criterion passed, and the human listen
 > check passed — the developer confirmed the EN + JA output is intelligible speech.
@@ -58,13 +105,34 @@ change the *decision* (Pitfall #3 still says download, and 139 MB would still
 triple the installer), but the download UX can promise a much shorter wait, and the
 "size before download" figure in the Model Manager should be ~139 MB.
 
-### Bonus finding: OpenRAIL-M license already on disk
+### Bonus finding (CORRECTED): the on-disk LICENSE is MIT, not OpenRAIL-M
 
-The tarball also ships `LICENSE` (1.0 KB) and `README.md` (19 KB) inside the
-extracted directory. That `LICENSE` is the OpenRAIL-M text **Phase 4 needs for
-LIC-01** — so license bundling can source it from the downloaded model directory
-rather than vendoring a separate copy. Worth confirming in Phase 4 that shipping it
-from AppData (not the app bundle) satisfies the attribution requirement.
+> **Corrected by independent verification, 2026-07-25.** The original text of this
+> section claimed the extracted `LICENSE` was "the OpenRAIL-M text Phase 4 needs for
+> LIC-01" and recommended sourcing the bundled license from the AppData model
+> directory. **That is wrong and is corrected here so Phase 4 does not inherit it.**
+
+The tarball does ship `LICENSE` (1.0 KB) and `README.md` (19 KB) inside the extracted
+directory. But the `LICENSE` file is the **MIT license for Supertone's sample code**
+(20 lines, `Copyright (c) 2025 Supertone Inc.`, standard MIT text). The model's own
+`README.md` separates the two explicitly:
+
+```
+This project's sample code is released under the MIT License.
+The accompanying model is released under the OpenRAIL-M License.
+  - https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE
+```
+
+**Phase 4 / LIC-01 impact:** the OpenRAIL-M model license is **not** on disk and must
+be obtained separately from the Hugging Face URL above. Bundling the tarball's
+`LICENSE` as `resources/licenses/supertonic-MODEL-LICENSE` would ship the wrong
+license text for a legal-compliance requirement. The MIT file is still worth shipping
+as the *sample-code* attribution, but it does not satisfy LIC-01, and Attachment A's
+use restrictions (LIC-03) live only in the OpenRAIL-M text.
+
+This correction has not yet been propagated to `01-01-SUMMARY.md` or `STATE.md`,
+both of which still carry the OpenRAIL-M claim - see the `gaps` block in this
+document's frontmatter.
 
 ## Engine Initialization
 
@@ -585,3 +653,147 @@ The following were intentionally NOT done in Phase 1, confirmed:
 ---
 
 *Spike completed: 2026-07-25 — see commit history for full file changes.*
+
+---
+
+# Independent Verification (gsd-verifier)
+
+**Verified:** 2026-07-25T04:52:16Z **Branch:** `gsd/phase-1-supertonic`
+**Method:** goal-backward - start from what Phase 1 must deliver, check it against
+the codebase and the raw evidence, not against the SUMMARY's description of them.
+Three spike tests were re-run from scratch rather than trusting the captured output.
+
+**Phase goal:** prove `sherpa-onnx` can host the Supertonic model in this project on
+macOS, and that the integration is safe to build the UI on top of.
+**Scope judged:** macOS only, per CONTEXT D-04 (ROADMAP SC #1/#2's "Windows and
+Linux" text is superseded).
+
+## Must-Have Truths (from `01-01-PLAN.md` frontmatter)
+
+| # | Truth | Status | Independent evidence |
+|---|-------|--------|----------------------|
+| 1 | Audible audio on macOS, no network calls during synthesis | **PARTIAL** | Audibility: human-confirmed by the developer (cannot be re-observed by a verifier; accepted). On-device: `supertonic.rs` and the harness contain no HTTP client, no `reqwest`, no socket use - `grep -nE "reqwest\|http\|Client::new\|socket"` over both files returns only the constant `SUPERTONIC_DOWNLOAD_URL` (documentation-only, never called) and its unit test. Model resolves from local AppData; inference is in-process `provider: "cpu"`. **No physically-offline run was performed** - clause stands as satisfied-by-construction. |
+| 2 | 50 consecutive calls on one `OfflineTts` instance, no crash/hang/silent | **VERIFIED** | Re-ran `cargo test --test supertonic_spike stress_loop_fifty_calls -- --ignored`: 50/50 ok, `samples=141906` on **every** iteration (independently confirms the identical-output claim, which is not stored in any JSON file), first 737 ms / last 727 ms / mean 725.7 ms / max 755 ms, `final_error: None`. |
+| 3 | 10 voices x 7 langs = 70 calls, all non-empty | **VERIFIED** | Recomputed every cell of the coverage table directly from `/tmp/supertonic-coverage.json`: 70 entries, `Counter({'ok': 70})`, sids 0-9 all present, `set(sample_rate) == {44100}`. Per-language mean/min/max/mean-samples and all seven RTFs reproduce **exactly** as printed above; aggregate RTF recomputes to 0.242. |
+| 4 | ZH/TH failure mode documented, no panic | **VERIFIED** | Re-ran `unsupported_langs_zh_th`: both return `None` in 0 ms; the `Invalid language: ... Available: en, ko, ja, ar, ...` LOGE reproduces verbatim including the 31-language list; the process survived and completed all assertions. |
+| 5 | 44.1 kHz read from each result, not hardcoded | **VERIFIED** | All 70 coverage entries + 50 stress calls report 44100; `sample_rate_read_not_hardcoded` asserts per-call rate == engine-reported rate per language; `synth_once` reads `audio.sample_rate()` at `supertonic.rs:313`. (Grep nuance below.) |
+| 6 | Kokoro still works after the sherpa-onnx bump | **VERIFIED (engine level)** | Re-ran `kokoro_still_works`: `sample_rate=24000 num_speakers=53`, 69 160 samples, valid RIFF - matches the report exactly. `cargo test --lib`: **25 passed, 0 failed**. UI playback remains unexercised (disclosed, deferred). |
+| 7 | Go/no-go decision written and committed | **VERIFIED** | This document, committed in `a4787a5` + `ef63fb3`; ROADMAP and STATE both record the GO. |
+
+**Score: 6/7 fully verified, 1 partial.**
+
+## Artifacts
+
+| Artifact | Exists | Substantive | Wired | Status |
+|----------|--------|-------------|-------|--------|
+| `src-tauri/src/tts/supertonic.rs` | yes (703 lines) | yes - real config, real generation, 9 unit tests, no TODO/`todo!()`/`unimplemented!()` | `pub mod supertonic;` in `tts/mod.rs`; used by `commands/tts.rs`, `lib.rs`, `tests/` | **VERIFIED** |
+| `src-tauri/tests/supertonic_spike.rs` | yes (449 lines) | yes - 6 `#[ignore]`d tests with real assertions, not smoke prints | drives the same cores the GUI uses via the `spike` facade | **VERIFIED** |
+| `src-tauri/src/commands/tts.rs::test_supertonic` | yes | yes - 3-mode match, error branch for unknown mode | registered in `generate_handler!` (`lib.rs:62`) | **VERIFIED** |
+| `src-tauri/src/lib.rs` setup wiring | yes | `init_engine` + `.manage(supertonic_state)` with `uninitialized()` fallback | yes | **VERIFIED** (see warning W2) |
+| `src-tauri/Cargo.toml` | yes | `sherpa-onnx = "1.13.2"`, resolves **1.13.4** in `Cargo.lock` | build green | **VERIFIED** |
+| `01-VERIFICATION.md` | yes | full findings + decision | referenced by ROADMAP/STATE | **VERIFIED** |
+| Model payload on disk | yes | all 7 required files present; 145 295 768 bytes = **138.6 MiB / 145.3 MB** - the "~139 MB (145 MB on disk)" figure is accurate | loaded successfully in 3 fresh runs | **VERIFIED** |
+
+## Invariants (checked with `git diff 9e03fa3..HEAD`, not from the report)
+
+| Invariant | Result |
+|-----------|--------|
+| `offline.rs`, `streaming.rs`, `google.rs`, `normalize.rs`, `types.rs`, `tauri.conf.json` unchanged | **HELD** - 0 diff entries for each of the six files across the entire plan |
+| No `ort` / `onnxruntime*` / `ndarray` / `rustfft` dependency | **HELD** - absent from `Cargo.toml` and from `Cargo.lock`'s package list |
+| Supertonic never enters `bundle.resources` | **HELD** - `tauri.conf.json` untouched; model loads from AppData |
+| Whole-plan file set | Only `Cargo.toml`, `Cargo.lock`, `tts/mod.rs`, `commands/tts.rs`, `lib.rs` modified; `supertonic.rs`, `supertonic_spike.rs`, `01-VERIFICATION.md` created - matches the SUMMARY's declared set exactly, no undeclared source changes |
+
+## Requirements Coverage
+
+| Requirement | Declared status | Verifier assessment |
+|-------------|-----------------|---------------------|
+| **ENG-03** (on-device, no network calls during synthesis) | `[x]` Complete, annotated "satisfied-by-construction" | **PARTIAL.** On-device half is solid and independently confirmed. The "no network calls" half rests on code inspection only. The correction the executor describes did land for ENG-01, but ENG-03's checkbox reads Complete while its own annotation concedes the key clause is unproven. See gap #1. |
+| **ENG-01** (backend half - Supertonic reachable in the Rust dispatcher) | `[ ]` unchecked; traceability table says "Partial - backend reachable via `test_supertonic`; user-facing selector is Phase 2" | **CORRECTION CONFIRMED LANDED.** `git diff` on `.planning/REQUIREMENTS.md` shows `Pending` -> `Partial` with the backend/UI split spelled out, and the checkbox is still `[ ]`. No engine selector exists in the codebase, and none is claimed. Accurate. |
+| ENG-02 | `[ ]` with a Phase 1 note ("all 7 synthesize; remains open until exposed in the UI") | Accurate and appropriately conservative - the 70/70 matrix genuinely proves synthesis, and the requirement is about user-facing behavior. |
+
+No orphaned requirements: REQUIREMENTS.md maps only ENG-03 (+ the ENG-01 backend half) to Phase 1, and both are addressed.
+
+## Deviations - recorded, not normalized
+
+| Deviation | Verifier check |
+|-----------|----------------|
+| (a) Spike exercised headlessly via `cargo test` instead of the D-09 devtools console | **Documented as a deviation** in SUMMARY §Deviations #1, in this report's "Deviation: how the spike was actually exercised (D-09)" section, and in the ROADMAP plan line. Verified the traded-away artifact still exists: `test_supertonic` is implemented in `commands/tts.rs` and registered in `generate_handler!` at `lib.rs:62`, and both paths call the same `run_*_with_engine` cores (`run_coverage_matrix` is a 1-line delegation). The trade-off (lost human ear on all 70 calls) is stated, not buried. |
+| (b) `listen_check` writes/plays/deletes a temp WAV despite D-08 | **Documented as a user-approved deviation** in both SUMMARY #3 and this report's "Approved Deviation: D-08 and the listen check". Code matches the description: `std::fs::write` -> `afplay` -> `std::fs::remove_file`, no retained corpus. Minor caveat below (W6). |
+
+## Corrections and Additions
+
+**C1 - MAJOR (documentation, Phase 4 impact): the on-disk LICENSE is MIT, not
+OpenRAIL-M.** Verified by reading the file: 20 lines of standard MIT text,
+`Copyright (c) 2025 Supertone Inc.`. The model's `README.md` states the model weights
+are OpenRAIL-M and links to Hugging Face. Corrected in place above; **still
+uncorrected in `01-01-SUMMARY.md` and `STATE.md`** - see gap #2. This is the only
+finding in the report that is factually wrong, and it happens to feed a
+legal-compliance requirement, so it is worth the fix even though it changes nothing
+about the go/no-go.
+
+**W2 - NEW (not disclosed anywhere): the setup hook now loads Supertonic eagerly on
+every app launch.** `lib.rs` initializes Kokoro *and* Supertonic in the same `setup`
+block, so on any machine where the model is present the GUI holds **two** engines
+resident from startup - roughly +280 MB before the user does anything. This is
+plan-conformant (the `.manage(supertonic_state)` wiring was an explicit must-have
+key-link) and harmless for end users today, because without the model `init_engine`
+fails and falls back to `uninitialized()` with a warning. But it is in direct tension
+with ENG-05's single-active-engine policy, and it is *also* the reason the missing
+GUI-RSS number matters more than the report implies: the app as currently wired would
+show the worst case. Phase 2 must make both engines lazy/single-active before this
+ships. Recording it here because neither the SUMMARY nor the report mentions it.
+
+**W3 - imprecise claim:** the report states `grep -n '44100' src-tauri/src/tts/supertonic.rs`
+"returns exactly one hit in runtime code". The grep actually returns **three** lines -
+`248` (the runtime diagnostic warn) plus `683` and `693`, which are literal fixtures
+inside `#[cfg(test)] mod tests`. The substantive claim (no hardcoded rate on any real
+code path) is correct; the phrasing invites a reader to run the grep and see a
+mismatch.
+
+**W4 - the memory figure is a range, not a point.** Three separate loads observed:
+271.3 MB (executor's run), 281.7 MB and 293.6 MB (this verification's two re-runs),
+all from ~11.8-11.9 MB baselines. Phase 2 should budget **~270-295 MB per resident
+Supertonic engine**, not 271 MB.
+
+**W5 - evidence durability.** Several load-bearing numbers in this report exist only
+in a console transcript, not in the three persisted JSON files: per-iteration
+`samples_len` (the "byte-identical 141 906" claim - `StressResult` has no such
+field), the RSS measurements, the init-count, and the sherpa-onnx LOGE text. The
+harness also asserts a latency ceiling but **not** sample-count identity. All four
+were independently reproduced during this verification, so they now rest on a
+repeatable run rather than a transcript - but if Phase 2 wants them as regression
+gates, the harness must persist and assert them. ("Byte-identical" is also loose:
+what was observed is an identical *sample count*, not a byte comparison.)
+
+**W6 - `listen_check` cleanup is happy-path only.** `remove_file` runs after
+`afplay` returns; a panic in `pcm_to_wav_bytes` or a missing `afplay` leaves the WAV
+in the temp dir. D-08's intent still holds in practice (nothing committed, nothing
+accrues), but the "deleted in the same test" guarantee is conditional.
+
+**I7 - the executor's own disclosures check out.** Each of the five items flagged in
+the task brief was verified to be recorded honestly and *not* quietly closed:
+SC #1's no-network gap appears in the frontmatter-adjacent banner, the SC table, the
+"Human Verification - Outcome" section, the go/no-go caveats, the SUMMARY's Issues
+section, REQUIREMENTS.md's ENG-03 annotation and STATE.md's Blockers - seven places,
+none of them softened. GUI-app RSS is labelled "DEFERRED TO PHASE 2" with the reason
+(shell in the wrong directory) stated plainly rather than glossed. SC #4's substituted
+method is called out in a dedicated note *and* in the ROADMAP outcome block. The
+sid -> voice-name mapping and the unverified Kokoro UI path are both carried forward
+explicitly. That is a materially more honest self-report than the norm.
+
+## Verdict
+
+**The phase goal is achieved and the go/no-go decision is sound.** sherpa-onnx 1.13.4
+demonstrably hosts Supertonic 3 in this codebase on macOS; the load-bearing risk
+(Pitfall #2 instance reuse) was independently reproduced as a clean pass; every
+invariant held; no forbidden dependency entered the tree; and the code that Phase 2
+inherits is real, wired and test-covered rather than stubbed.
+
+**Status is `gaps_found` rather than `passed` for two reasons, neither
+architectural:** (1) the OpenRAIL-M/MIT license misidentification is still live in
+`01-01-SUMMARY.md` and `STATE.md` and points Phase 4's LIC-01 at the wrong file, and
+(2) ENG-03 is ticked Complete in `REQUIREMENTS.md` on the strength of an argument
+rather than an observation. Both are documentation-level fixes measured in minutes;
+neither blocks starting Phase 2, and the `proceed` decision stands.
+
+*Independently verified: 2026-07-25 - Claude (gsd-verifier)*

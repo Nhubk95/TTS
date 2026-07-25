@@ -78,7 +78,7 @@ completed: 2026-07-25
 - **Sample-rate mismatch structurally prevented** (Pitfall #6): Supertonic at 44.1 kHz and Kokoro at 24 kHz coexist in one process with no shared constant; a dedicated test asserts per-call rate equals engine-reported rate.
 - **Kokoro regression gate passed headlessly** at the engine level after the 1.12.32 → 1.13.4 bump, rather than relying on a manual UI check as the plan anticipated.
 - **Made the spike repeatable.** `tests/supertonic_spike.rs` is a committed artifact Phase 2 can regression-check against and CI can eventually run, instead of a one-off devtools transcript.
-- **Surfaced three findings that change downstream assumptions** — model is ~139 MB not ~400 MB, the engine advertises 31 languages not 7, and the OpenRAIL-M LICENSE ships inside the tarball.
+- **Surfaced three findings that change downstream assumptions** — model is ~139 MB not ~400 MB, the engine advertises 31 languages not 7, and the LICENSE shipped inside the tarball is **MIT (sample code), not OpenRAIL-M (model weights)**.
 
 ## Task Commits
 
@@ -184,7 +184,7 @@ One-time, already completed: the Supertonic 3 tarball must be extracted to
 - **~139 MB actual model size** (vs ~400 MB researched) for the Model Manager's size-before-download figure — does not change the download-vs-bundle decision, but materially improves the UX promise.
 - **~271 MB per-engine RSS budget** for the ENG-05 single-active policy.
 - **ZH/TH failure-mode data** for UI-04, plus a recommendation to pre-validate language client-side rather than surfacing sherpa-onnx's ambiguous `None` (the same `None` covers "bad language" and "bad sid").
-- The **OpenRAIL-M LICENSE already on disk** inside the model directory for Phase 4's LIC-01.
+- **LICENSE correction for Phase 4's LIC-01:** the `LICENSE` file inside the model directory is the **MIT** license covering Supertonic's *sample code* (`Copyright (c) 2025 Supertone Inc.`) — it is **NOT** the OpenRAIL-M model-weights license LIC-01 requires. The model README states the split explicitly and points to `https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE` for OpenRAIL-M. Phase 4 must fetch that separately; shipping the on-disk file alone would distribute the wrong license text for a legal-compliance requirement. Both may ultimately need to ship (MIT for vendored code patterns, OpenRAIL-M for the weights).
 
 **Concerns to carry forward:**
 
