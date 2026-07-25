@@ -3,6 +3,7 @@ use crate::state::AppState;
 use crate::tts::google;
 use crate::tts::offline;
 use crate::tts::streaming;
+use crate::tts::supertonic::{self, SupertonicEngineState, TestSupertonicResult};
 use std::sync::Arc;
 
 #[tauri::command]
@@ -66,4 +67,30 @@ pub fn stop_synthesis(
     playback_state
         .abort_flag
         .store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Devtools-only Supertonic spike command. Per D-09, callable from the Tauri
+/// devtools console via `invoke('test_supertonic', { mode: 'coverage' })`.
+///
+/// Modes:
+/// - `"coverage"`    — all voices × 7 langs synthesis calls (D-14)
+/// - `"stress"`      — 50 consecutive same-voice/same-lang calls (D-15, Pitfall #2 gate)
+/// - `"unsupported"` — probe ZH + TH for failure-mode capture (D-16)
+///
+/// Returns a `TestSupertonicResult` (auto-serialized to JSON by Tauri) that the
+/// developer pastes into `.planning/phases/01-supertonic-integration-spike/01-VERIFICATION.md`.
+#[tauri::command]
+pub async fn test_supertonic(
+    mode: String,
+    supertonic_state: tauri::State<'_, SupertonicEngineState>,
+) -> Result<TestSupertonicResult, String> {
+    match mode.as_str() {
+        "coverage" => supertonic::run_coverage_matrix(supertonic_state).await,
+        "stress" => supertonic::run_stress_loop(supertonic_state).await,
+        "unsupported" => supertonic::run_unsupported_probe(supertonic_state).await,
+        other => Err(format!(
+            "Unknown mode: {}. Use 'coverage', 'stress', or 'unsupported'.",
+            other
+        )),
+    }
 }

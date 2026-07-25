@@ -6,6 +6,7 @@ use state::AppState;
 use tauri::Manager;
 use crate::tts::offline::TtsEngineState;
 use crate::tts::streaming::PlaybackAbortState;
+use crate::tts::supertonic::SupertonicEngineState;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -24,6 +25,17 @@ pub fn run() {
                     TtsEngineState::uninitialized()
                 });
             app.manage(engine_state);
+
+            // NEW (Phase 1 spike): initialize Supertonic alongside Kokoro.
+            // Falls back to uninitialized() if model files are missing at AppData path —
+            // the test_supertonic command will then return a clear error.
+            let supertonic_state = crate::tts::supertonic::init_engine(&app.handle())
+                .unwrap_or_else(|e| {
+                    eprintln!("Warning: Failed to initialize Supertonic TTS engine: {}", e);
+                    SupertonicEngineState::uninitialized()
+                });
+            app.manage(supertonic_state);
+
             app.manage(PlaybackAbortState {
                 abort_flag: Arc::new(AtomicBool::new(false)),
             });
@@ -35,6 +47,7 @@ pub fn run() {
             commands::tts::stop_synthesis,
             commands::tts::get_voices,
             commands::settings::test_api_key,
+            commands::tts::test_supertonic,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
