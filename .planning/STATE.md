@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Supertonic Engine
 status: unknown
-stopped_at: Completed 02-09-PLAN.md
-last_updated: "2026-07-25T15:06:42.859Z"
+stopped_at: Completed 02-10-PLAN.md
+last_updated: "2026-07-25T23:44:02.951Z"
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 15
-  completed_plans: 10
+  completed_plans: 11
 ---
 
 # Project State
@@ -24,7 +24,7 @@ See: .planning/PROJECT.md (updated 2026-05-16)
 ## Current Position
 
 Phase: 02 (engine-management-model-manager) — EXECUTING
-Plan: 10 of 14
+Plan: 11 of 14
 
 ## Completed Milestones
 
@@ -66,6 +66,7 @@ Plan: 10 of 14
 | Phase 02 P07 | 13min | 2 tasks | 3 files |
 | Phase 02 P08 | 9min | 2 tasks | 4 files |
 | Phase 02 P09 | 14min | 2 tasks | 4 files |
+| Phase 02 P10 | 52min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -133,6 +134,11 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 - [Phase 02]: 02-09: @base-ui/react Select does NOT open on click under jsdom (aria-expanded stays false) — it opens on fireEvent.keyDown(trigger, {key:'ArrowDown'}); a disabled Select never opens, so assert its title attribute (TooltipContent renders nothing until opened). 02-10/02-11 can lift the helpers from VoiceSelector.test.tsx
 - [Phase 02]: 02-09: display assertions on voice labels use exact equality, never toHaveTextContent — a substring match would let 'Male 1 (Male)' satisfy an assertion for 'Male 1', i.e. pass against the exact defect D-17/UI-SPEC 5 exist to prevent
 - [Phase 02]: 02-09: tsc --noEmit 10 -> 5 errors; VoiceSelector's 5 punch-list entries are cleared, the survivors are EngineSelector (02-11), QualityIndicator (02-10) and useTts x3 (02-12)
+- [Phase 02]: 02-10: the speed clamp is applied on READ in SpeedSelector, never on write — the store's setEngine/setSelectedLanguage remain the only clamp write sites (D-30); a third site would have needed an effect, and an effect is how a nine-language sweep gets reintroduced
+- [Phase 02]: 02-10: TooltipTrigger render={control} MERGES the tooltip into an enabled control (SpeedSelector's Select), while a disabled control gets a render={<span/>} wrapper (PlayButton) — wrapping an enabled button in TooltipTrigger's default button is invalid markup
+- [Phase 02]: 02-10: base-ui TooltipContent IS reachable under jsdom by firing focus on [data-slot=tooltip-trigger] — 02-09's title-attribute substitution is only needed for a disabled base-ui Select, which never opens
+- [Phase 02]: 02-10: speed labels go through formatSpeed because (1.0).toString() is '1' — mapping SPEED_OPTIONS naively would have relabelled 1.0x to 1x, a visible regression tsc cannot see (SpeedSelector and SettingsDialog are both type-checker-silent)
+- [Phase 02]: 02-10: tsc --noEmit 5 -> 4 errors; QualityIndicator's punch-list entry is cleared, survivors are EngineSelector (02-11) and useTts x3 (02-12)
 
 ### Blockers/Concerns
 
@@ -151,6 +157,6 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 
 ## Session Continuity
 
-Last session: 2026-07-25T15:06:25.474Z
-Stopped at: Completed 02-09-PLAN.md
+Last session: 2026-07-25T23:44:02.948Z
+Stopped at: Completed 02-10-PLAN.md
 Resume: run `/gsd:plan-phase 1` to break down the sherpa-onnx Supertonic Integration Spike
