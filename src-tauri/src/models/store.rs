@@ -1,5 +1,190 @@
 //! Model storage layout, status, removal and free-space precheck (DL-01, DL-05, DL-06, D-06).
-//! Populated in task 3 of plan 02-03.
+//!
+//! Everything here is pure path-in / result-out: no Tauri, no `AppHandle`, no network.
+//! Plan 02-08 wraps these in commands; plan 02-05 owns the download itself.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::models::manifest::{ModelManifest, REQUIRED_FREE_BYTES};
+
+/// Extraction scratch dirs are named `.staging-<pid>`. `remove_model_at` matches on the
+/// prefix rather than reconstructing the pid, so a staging dir left behind by a crashed
+/// earlier run is still cleaned up.
+pub const STAGING_PREFIX: &str = ".staging-";
+
+/// DL-01/DL-06 status, a flat struct rather than a tagged enum so one command call gives
+/// the frontend every number it needs and D-29's two figures always travel together.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelStatusInfo {
+    /// "missing" | "partial" | "installed"
+    pub state: String,
+    /// Length of the `.part` file; 0 when there is none. Drives "Resume (X of 123 MB)".
+    pub downloaded_bytes: u64,
+    /// Manifest transfer size — the progress denominator (123 MB).
+    pub archive_bytes: u64,
+    /// Manifest disk size — the CTA / prompt / Settings figure (139 MB).
+    pub extracted_bytes: u64,
+    /// Measured size of the installed directory; 0 when not installed.
+    pub bytes_on_disk: u64,
+}
+
+/// `<app_data>/models/supertonic` — the parent that holds the final dir, the `.part`,
+/// any stray tarball, and staging dirs. Derived from the same `SUPERTONIC_SUBDIR` that
+/// `supertonic::supertonic_model_dir_from_app_data` uses, so the two can never diverge.
+pub fn models_dir_from_app_data(app_data: PathBuf) -> PathBuf {
+    app_data.join(crate::tts::supertonic::SUPERTONIC_SUBDIR)
+}
+
+/// Pure core: inspect a models dir and classify it. Order matters (Pitfall #8 — the final
+/// dir, a `.part`, and a completed `.tar.bz2` can all coexist):
+///   1. final dir present AND every `manifest.required_files` entry present -> Installed
+///   2. `.part` present with length in `1..archive_bytes`                   -> Partial
+///   3. otherwise                                                          -> Missing
+///
+/// `dir.exists()` alone is never enough: a half-extracted directory must read as Missing so
+/// DL-01's download prompt fires instead of D-14's "failed to load" toast. And a stray
+/// completed tarball is not an install — it is something Remove has to clean up.
+pub fn model_status_at(models_dir: &Path, manifest: &ModelManifest) -> ModelStatusInfo {
+    let status = |state: &str, downloaded_bytes: u64, bytes_on_disk: u64| ModelStatusInfo {
+        state: state.to_string(),
+        downloaded_bytes,
+        archive_bytes: manifest.archive_bytes,
+        extracted_bytes: manifest.extracted_bytes,
+        bytes_on_disk,
+    };
+
+    let final_dir = models_dir.join(manifest.dir_name);
+    if final_dir.is_dir()
+        && manifest
+            .required_files
+            .iter()
+            .all(|f| final_dir.join(f).is_file())
+    {
+        return status("installed", 0, dir_size(&final_dir).unwrap_or(0));
+    }
+
+    if let Ok(md) = fs::metadata(models_dir.join(manifest.part_file_name())) {
+        let len = md.len();
+        // At or over `archive_bytes` the partial is corrupt, not resumable: reporting
+        // Missing means 02-05's downloader discards it and restarts from zero rather
+        // than sending an unsatisfiable Range.
+        if md.is_file() && len > 0 && len < manifest.archive_bytes {
+            return status("partial", len, 0);
+        }
+    }
+
+    status("missing", 0, 0)
+}
+
+/// Recursive byte total. Returns `Ok(0)` for a path that does not exist.
+pub fn dir_size(dir: &Path) -> Result<u64, String> {
+    let Ok(md) = fs::metadata(dir) else {
+        return Ok(0);
+    };
+    if md.is_file() {
+        return Ok(md.len());
+    }
+
+    let mut total = 0u64;
+    let entries =
+        fs::read_dir(dir).map_err(|e| format!("Failed to read {}: {e}", dir.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Failed to read {}: {e}", dir.display()))?;
+        let file_type = entry
+            .file_type()
+            .map_err(|e| format!("Failed to stat {}: {e}", entry.path().display()))?;
+        if file_type.is_dir() {
+            total += dir_size(&entry.path())?;
+        } else if file_type.is_file() {
+            total += entry.metadata().map(|m| m.len()).unwrap_or(0);
+        }
+    }
+    Ok(total)
+}
+
+/// DL-05 / D-26. Deletes, in this order: the final install dir,
+/// `<dir_name>.tar.bz2.part`, `<dir_name>.tar.bz2`, and every entry whose name starts
+/// with `.staging-`. Returns total bytes reclaimed.
+///
+/// The stray `.tar.bz2` matters: any machine that did a Phase-1 manual install has a
+/// completed 128,774,318-byte archive sitting next to the model. Leaving it would tell the
+/// user they freed 139 MB while 123 MB of dead archive remained.
+///
+/// Optional artifacts are deleted best-effort. The final dir is not: if it exists and
+/// `remove_dir_all` fails, this returns `Err` — the user must never be told the removal
+/// succeeded when the model is still installed.
+pub fn remove_model_at(models_dir: &Path, manifest: &ModelManifest) -> Result<u64, String> {
+    let mut reclaimed = 0u64;
+
+    let final_dir = models_dir.join(manifest.dir_name);
+    if final_dir.is_dir() {
+        let size = dir_size(&final_dir).unwrap_or(0);
+        fs::remove_dir_all(&final_dir).map_err(|e| {
+            format!(
+                "Failed to remove the installed model at {}: {e}",
+                final_dir.display()
+            )
+        })?;
+        reclaimed += size;
+    }
+
+    for name in [manifest.part_file_name(), manifest.archive_file_name()] {
+        let path = models_dir.join(&name);
+        if let Ok(md) = fs::metadata(&path) {
+            if md.is_file() {
+                let len = md.len();
+                if fs::remove_file(&path).is_ok() {
+                    reclaimed += len;
+                }
+            }
+        }
+    }
+
+    if let Ok(entries) = fs::read_dir(models_dir) {
+        for entry in entries.flatten() {
+            if !entry.file_name().to_string_lossy().starts_with(STAGING_PREFIX) {
+                continue;
+            }
+            let path = entry.path();
+            let size = dir_size(&path).unwrap_or(0);
+            let removed = if path.is_dir() {
+                fs::remove_dir_all(&path).is_ok()
+            } else {
+                fs::remove_file(&path).is_ok()
+            };
+            if removed {
+                reclaimed += size;
+            }
+        }
+    }
+
+    Ok(reclaimed)
+}
+
+/// D-06. `Ok(available)` when there is room, `Err(available)` when there is not, so the
+/// caller can show both figures in the low-disk warning.
+pub fn ensure_free_space(models_dir: &Path) -> Result<u64, u64> {
+    // Pitfall #6: `statvfs` / `GetDiskFreeSpaceExW` need an existing path, and on a fresh
+    // v1.1 install `app_data_dir()` may genuinely not exist — Tauri's path API resolves a
+    // path, it does not create one.
+    let _ = fs::create_dir_all(models_dir);
+    // `unwrap_or(u64::MAX)` is deliberate: an unreadable filesystem must not block a
+    // download that would otherwise succeed. If space genuinely runs out, the download
+    // itself fails with an honest disk error.
+    let available = fs4::available_space(models_dir).unwrap_or(u64::MAX);
+    ensure_free_space_with(available)
+}
+
+/// Testable seam for [`ensure_free_space`] — the threshold comparison with no filesystem.
+pub fn ensure_free_space_with(available: u64) -> Result<u64, u64> {
+    if available >= REQUIRED_FREE_BYTES {
+        Ok(available)
+    } else {
+        Err(available)
+    }
+}
 
 #[cfg(test)]
 mod tests {
