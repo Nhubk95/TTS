@@ -109,3 +109,50 @@ phase close.** User decision, 02-02 checkpoint.
   into the shipped binary's dependency set.
 - **Related pre-existing debt, unchanged by this plan:** the tree already compiles two `reqwest`
   majors (0.11.27 + 0.13.2) and two `hyper` majors. RESEARCH recommends noting, not fixing.
+
+## Found during 02-06
+
+### CORRECTION: the "silent no-audio bug" is a silent WRONG-audio bug
+
+- **What the plan and `02-RESEARCH.md` §Pattern 3 claimed:** a missing `extra.lang` makes
+  Supertonic's `generate_with_config` return `None` for every sentence, so the streaming loop's
+  `None => continue` emitted `Finished { total_chunks: 0 }` — a successful-looking synthesis with
+  no audio.
+- **What is actually true (MEASURED 2026-07-25, sherpa-onnx 1.13.4, real model):** omitting
+  `extra.lang` does **not** fail. The engine falls back to **English** phonemization and returns
+  perfectly good audio. Japanese input with no lang produces 318,504 bytes — length-identical to
+  the same input with `lang="en"` — versus 383,248 bytes with `lang="ja"`. Korean shows the same
+  divergence (407,880 vs 417,476).
+- **Why this matters more, not less:** for a pronunciation app, confidently wrong phonemes with
+  nothing reported anywhere is worse than silence. Silence gets reported as a bug; wrong
+  pronunciation gets trusted. The fix (`gen_config_for` setting `extra.lang`) is unchanged and
+  still exactly right — only the characterisation of the consequence changes.
+- **What DOES return `None`:** an unsupported or unknown lang **value**. Verified for `"zh"`,
+  `"th"`, `"xx"` and `""`. That is the path (ZH/TH, UI-04) which makes `streaming.rs`'s
+  total-failure `ChunkEvent::Error` guard reachable, so the guard keeps its justification.
+- **Also measured:** `num_steps` 5 vs 8 changes the waveform but **not** its length (260,788 bytes
+  either way on identical input). It is a quality knob only — no duration or latency signal, so
+  D-16's streaming-threshold measurement cannot be inferred from it.
+- **Action for whoever touches RESEARCH:** Pattern 3's paragraph and Pitfall-adjacent wording
+  need this correction before any later plan quotes them. Pinned in code by
+  `tests/supertonic_spike.rs::supertonic_missing_lang_silently_renders_as_english` and
+  `::supertonic_unsupported_lang_value_errors`.
+
+### `useTts.ts` error-copy drift now IS user-visible (handed over from 02-02)
+
+- 02-02 flagged that `init_kokoro_from_dir` returns `Missing Kokoro model file: <path>` where the
+  old `init_engine` returned `Offline speech model not found at <path>. The app may need to be
+  reinstalled.`, and that `src/hooks/useTts.ts:150-156` matches on `"model not found"` /
+  `"reinstalled"`.
+- **Status after this plan: now live.** Loading is lazy, so `ensure_offline_engine`'s error reaches
+  the webview. A missing Kokoro file falls through to the generic failure toast instead of the
+  reinstall-specific one. Kokoro is bundled, so this is a corrupted-install case rather than a
+  routine one, but it is no longer merely theoretical. **Plan 02-11 owns `useTts.ts`** and should
+  either match the new strings or move to structured error kinds.
+
+### Warning trajectory
+
+- `cargo build` warnings: **26 → 21**. All 5 `engine.rs` `dead_code` warnings from 02-02 are gone,
+  exactly as predicted. The remaining 21 are all `models/*` (02-05's downloader plus 02-03's
+  manifest/store), consumed by 02-08's `commands/models.rs`. Expected trajectory now 21 → 0
+  after 02-08.

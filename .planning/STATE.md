@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Supertonic Engine
 status: unknown
-stopped_at: Completed 02-05-PLAN.md
-last_updated: "2026-07-25T13:45:47.514Z"
+stopped_at: Completed 02-06-PLAN.md
+last_updated: "2026-07-25T14:11:14.671Z"
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 15
-  completed_plans: 6
+  completed_plans: 7
 ---
 
 # Project State
@@ -24,7 +24,7 @@ See: .planning/PROJECT.md (updated 2026-05-16)
 ## Current Position
 
 Phase: 02 (engine-management-model-manager) — EXECUTING
-Plan: 6 of 14
+Plan: 7 of 14
 
 ## Completed Milestones
 
@@ -62,6 +62,7 @@ Plan: 6 of 14
 | Phase 02 P03 | 13min | 3 tasks | 7 files |
 | Phase 02 P04 | 20min | 3 tasks | 4 files |
 | Phase 02 P05 | 12min | 3 tasks | 3 files |
+| Phase 02 P06 | 17min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -110,6 +111,9 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 - [Phase 02]: 02-05: a local tokio TcpListener HTTP double (no mock-server dep) is how all four DL-03 status branches get tested — only an owned socket can answer a Range request with 200 + full body
 - [Phase 02]: 02-05: error message prefixes network:/disk:/integrity:/extract:/cancelled are a contract 02-08 maps onto DownloadEvent::Failed { kind }
 - [Phase 02]: 02-05: bzip2 0.6's pure-Rust backend round-trips (BzEncoder fixture -> BzDecoder install), closing 02-RESEARCH's LOW-confidence item; the 0.4 fallback was not needed
+- [Phase 02]: 02-06: the plan's silent-no-audio premise was wrong — omitting Supertonic's extra.lang silently renders as English rather than returning None (measured); the fix is unchanged, the regression test was renamed to assert the truth
+- [Phase 02]: 02-06: num_steps 5 vs 8 carries no duration/latency signal — D-16's streaming threshold (02-13) still needs an in-app measurement
+- [Phase 02]: 02-06: the spike facade is deliberately kept while the test_supertonic command is retired — it is the regression-harness surface for this refactor
 
 ### Blockers/Concerns
 
@@ -128,6 +132,6 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 
 ## Session Continuity
 
-Last session: 2026-07-25T13:44:22.427Z
-Stopped at: Completed 02-05-PLAN.md
+Last session: 2026-07-25T14:11:14.667Z
+Stopped at: Completed 02-06-PLAN.md
 Resume: run `/gsd:plan-phase 1` to break down the sherpa-onnx Supertonic Integration Spike
