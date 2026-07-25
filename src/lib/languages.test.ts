@@ -2,8 +2,22 @@ import { describe, it, expect } from "vitest";
 import { LANGUAGES, getLanguage } from "./languages";
 
 describe("languages", () => {
-  it("has exactly 2 entries", () => {
-    expect(LANGUAGES).toHaveLength(2);
+  it("has exactly 9 entries", () => {
+    expect(LANGUAGES).toHaveLength(9);
+  });
+
+  it("exposes the nine app language codes", () => {
+    expect(LANGUAGES.map((l) => l.code)).toEqual([
+      "en",
+      "ja",
+      "zh",
+      "ko",
+      "fr",
+      "de",
+      "es",
+      "vi",
+      "th",
+    ]);
   });
 
   it("EN entry has correct googleLanguageCode and defaultVoice", () => {

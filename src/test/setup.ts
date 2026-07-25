@@ -1,3 +1,5 @@
+import "@testing-library/jest-dom/vitest";
+
 const store: Record<string, string> = {};
 
 Object.defineProperty(window, "localStorage", {
