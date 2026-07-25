@@ -69,6 +69,66 @@ pub fn stop_synthesis(
         .store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tts::engine::EngineId;
+
+    #[test]
+    fn gen_config_for_supertonic_sets_lang_and_num_steps() {
+        let cfg = gen_config_for(EngineId::Supertonic, 3, "ja");
+        assert_eq!(cfg.sid, 3);
+        assert_eq!(
+            cfg.num_steps,
+            crate::tts::supertonic::DEFAULT_NUM_STEPS,
+            "Supertonic must NOT inherit the crate default num_steps (5)"
+        );
+        assert_eq!(cfg.num_steps, 8);
+        assert_eq!(cfg.speed, 1.0);
+        let extra = cfg
+            .extra
+            .as_ref()
+            .expect("Supertonic needs `extra`; without it generate_with_config returns None");
+        assert_eq!(
+            extra.get("lang"),
+            Some(&serde_json::Value::String("ja".to_string())),
+            "the `lang` key is the whole reason Supertonic produces audio at all"
+        );
+    }
+
+    #[test]
+    fn gen_config_for_supertonic_extra_has_exactly_one_key() {
+        let cfg = gen_config_for(EngineId::Supertonic, 0, "en");
+        let extra = cfg.extra.as_ref().expect("extra must be populated");
+        assert_eq!(extra.len(), 1, "only `lang` belongs in extra, got: {extra:?}");
+        assert!(extra.contains_key("lang"));
+    }
+
+    #[test]
+    fn gen_config_for_kokoro_has_no_extra_and_the_default_num_steps() {
+        let cfg = gen_config_for(EngineId::Kokoro, 3, "ja");
+        assert_eq!(cfg.sid, 3);
+        assert_eq!(cfg.speed, 1.0);
+        assert!(
+            cfg.extra.is_none(),
+            "Kokoro takes no `extra` — a stray lang key would be meaningless to it"
+        );
+        assert_eq!(
+            cfg.num_steps,
+            GenerationConfig::default().num_steps,
+            "Kokoro does not use num_steps; it must keep the crate default"
+        );
+    }
+
+    /// Speed never reaches the engine — it is applied client-side via
+    /// `AudioBufferSourceNode.playbackRate`. Pinned so nobody "fixes" it later.
+    #[test]
+    fn gen_config_for_leaves_speed_at_one_for_both_engines() {
+        assert_eq!(gen_config_for(EngineId::Kokoro, 0, "en").speed, 1.0);
+        assert_eq!(gen_config_for(EngineId::Supertonic, 0, "en").speed, 1.0);
+    }
+}
+
 /// Devtools-only Supertonic spike command. Per D-09, callable from the Tauri
 /// devtools console via `invoke('test_supertonic', { mode: 'coverage' })`.
 ///
