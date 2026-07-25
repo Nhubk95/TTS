@@ -1,0 +1,38 @@
+{
+  "probe": "tts::engine::rss_probe::kokoro_supertonic_kokoro_round_trip_rss",
+  "command": "cd src-tauri && cargo test --lib rss_probe -- --ignored --nocapture --test-threads=1",
+  "measured": "2026-07-25",
+  "platform": "macOS 26.5.2 arm64 (Apple Silicon)",
+  "process": "cargo test binary — NOT the Tauri GUI app (no WebView, no Tauri runtime). D-28's GUI measurement is plan 02-12.",
+  "method": "ps -o rss= -p <pid>, divided by 1024",
+  "note": "Run twice to check reproducibility. Both runs exited 0 with no panic. /tmp/engine-lifecycle-rss.json holds run 2.",
+  "runs": [
+    {
+      "run": 1,
+      "baseline_mb": 11.25,
+      "after_kokoro_1_mb": 604.328125,
+      "after_release_1_mb": 246.734375,
+      "after_supertonic_mb": 505.71875,
+      "after_release_2_mb": 505.65625,
+      "after_kokoro_2_mb": 868.1875,
+      "final_mb": 868.171875
+    },
+    {
+      "run": 2,
+      "baseline_mb": 11.234375,
+      "after_kokoro_1_mb": 600.859375,
+      "after_release_1_mb": 243.28125,
+      "after_supertonic_mb": 472.65625,
+      "after_release_2_mb": 472.59375,
+      "after_kokoro_2_mb": 937.078125,
+      "final_mb": 937.0625
+    }
+  ],
+  "derived": {
+    "kokoro_release_returned_mb": [357.59, 357.58],
+    "kokoro_release_left_above_baseline_mb": [235.48, 232.05],
+    "supertonic_release_returned_mb": [0.06, 0.06],
+    "after_kokoro_2_minus_after_kokoro_1_mb": [263.86, 336.22],
+    "final_minus_after_kokoro_2_mb": [-0.02, -0.02]
+  }
+}
