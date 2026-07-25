@@ -114,9 +114,66 @@ pub fn remove_model(
     store::remove_model_at(&dir, &SUPERTONIC_3)
 }
 
+/// DL-02. What the webview sees while a download runs. Mirrors `streaming::ChunkEvent`'s
+/// serde shape exactly (`tag`/`content`, camelCase) so the frontend's discriminated union for
+/// downloads looks identical to the one it already has for streaming synthesis.
+#[derive(Clone, serde::Serialize)]
+pub enum DownloadEvent {
+    Progress { downloaded_bytes: u64, total_bytes: u64 },
+    Verifying,
+    Installing,
+    Done { bytes_on_disk: u64 },
+    /// `kind` is one of "network" | "disk" | "integrity" | "cancelled" | "unknown".
+    Failed { kind: String, message: String },
+}
+
+/// D-07. Managed cancel flag, mirroring `streaming::PlaybackAbortState`.
+pub struct DownloadCancelState {
+    pub flag: Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// Minimum bytes between two `Progress` sends. Named, not inlined, so the emit rate is
+/// auditable rather than buried in a constructor.
+pub(crate) const PROGRESS_MIN_BYTES: u64 = 1024 * 1024;
+
+/// Minimum wall-clock gap between two `Progress` sends, for the slow-connection case where
+/// 1 MiB takes a long time and the UI would otherwise look frozen.
+pub(crate) const PROGRESS_MIN_INTERVAL: std::time::Duration =
+    std::time::Duration::from_millis(250);
+
+pub(crate) struct ProgressThrottle {
+    last_sent_bytes: u64,
+    last_sent_at: std::time::Instant,
+    min_bytes: u64,
+    min_interval: std::time::Duration,
+    started: bool,
+}
+
+impl ProgressThrottle {
+    pub(crate) fn new() -> Self {
+        Self::with(PROGRESS_MIN_BYTES, PROGRESS_MIN_INTERVAL)
+    }
+
+    pub(crate) fn with(min_bytes: u64, min_interval: std::time::Duration) -> Self {
+        Self {
+            last_sent_bytes: 0,
+            last_sent_at: std::time::Instant::now(),
+            min_bytes,
+            min_interval,
+            started: false,
+        }
+    }
+
+    /// Returns true when this sample should be emitted.
+    pub(crate) fn should_emit(&mut self, _downloaded: u64, _total: u64) -> bool {
+        unimplemented!("task 2")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
     use tempfile::TempDir;
 
     // --- map_failure_kind -------------------------------------------------
@@ -197,5 +254,125 @@ mod tests {
     fn required_bytes_comes_from_the_manifest_constant() {
         // No new literal: 300 MiB lives in manifest.rs and nowhere else.
         assert_eq!(REQUIRED_FREE_BYTES, 300 * 1024 * 1024);
+    }
+
+    // --- DownloadEvent wire format ----------------------------------------
+    //
+    // Asserted as exact strings, not round-trips: this IS the contract 02-11's
+    // TypeScript union is written against, and a silent serde-shape change would
+    // break the dialog with no Rust test failing.
+
+    fn json(event: &DownloadEvent) -> String {
+        serde_json::to_string(event).unwrap()
+    }
+
+    #[test]
+    fn download_event_progress_serializes_camel_case_under_data() {
+        assert_eq!(
+            json(&DownloadEvent::Progress {
+                downloaded_bytes: 5,
+                total_bytes: 10,
+            }),
+            r#"{"event":"progress","data":{"downloadedBytes":5,"totalBytes":10}}"#
+        );
+    }
+
+    #[test]
+    fn download_event_verifying_serializes_with_no_data() {
+        assert_eq!(json(&DownloadEvent::Verifying), r#"{"event":"verifying"}"#);
+    }
+
+    #[test]
+    fn download_event_installing_serializes_with_no_data() {
+        assert_eq!(json(&DownloadEvent::Installing), r#"{"event":"installing"}"#);
+    }
+
+    #[test]
+    fn download_event_done_carries_bytes_on_disk() {
+        assert_eq!(
+            json(&DownloadEvent::Done { bytes_on_disk: 7 }),
+            r#"{"event":"done","data":{"bytesOnDisk":7}}"#
+        );
+    }
+
+    #[test]
+    fn download_event_failed_carries_kind_and_message() {
+        assert_eq!(
+            json(&DownloadEvent::Failed {
+                kind: "integrity".into(),
+                message: "x".into(),
+            }),
+            r#"{"event":"failed","data":{"kind":"integrity","message":"x"}}"#
+        );
+    }
+
+    // --- ProgressThrottle -------------------------------------------------
+
+    #[test]
+    fn throttle_emits_the_first_sample_so_the_bar_leaves_zero_immediately() {
+        let mut t = ProgressThrottle::new();
+        assert!(t.should_emit(1, 1_000_000));
+    }
+
+    /// The interval is disabled (1 hour) so only the byte threshold is under test —
+    /// a wall-clock-dependent assertion here would be flaky on a loaded machine.
+    #[test]
+    fn throttle_coalesces_a_chunk_storm_into_a_handful_of_samples() {
+        let chunk = 8 * 1024u64;
+        let calls = 1_000u64;
+        let total = chunk * calls;
+        let mut t = ProgressThrottle::with(1024 * 1024, Duration::from_secs(3600));
+
+        let mut emitted = Vec::new();
+        for i in 1..=calls {
+            let downloaded = chunk * i;
+            if t.should_emit(downloaded, total) {
+                emitted.push(downloaded);
+            }
+        }
+
+        assert!(
+            emitted.len() <= 128,
+            "1,000 chunk callbacks must not become 1,000 IPC messages, got {}",
+            emitted.len()
+        );
+        // Exact: the first sample, one per 1 MiB crossed over 7.8 MiB, then the final 100%.
+        assert_eq!(emitted.len(), 9, "emitted: {emitted:?}");
+        assert_eq!(*emitted.first().unwrap(), chunk);
+        assert_eq!(*emitted.last().unwrap(), total);
+        for w in emitted[..emitted.len() - 1].windows(2) {
+            assert!(
+                w[1] - w[0] >= 1024 * 1024,
+                "consecutive samples must be >= 1 MiB apart: {w:?}"
+            );
+        }
+    }
+
+    /// The bar must reach 100%. A final chunk smaller than the threshold, arriving
+    /// inside the interval, would otherwise leave the UI parked at 99%.
+    #[test]
+    fn throttle_always_emits_the_completing_sample() {
+        let mut t = ProgressThrottle::with(u64::MAX, Duration::from_secs(3600));
+        assert!(t.should_emit(5, 10), "first sample always emits");
+        assert!(!t.should_emit(6, 10), "throttled: no bytes threshold, no time");
+        assert!(t.should_emit(10, 10), "downloaded == total must always emit");
+    }
+
+    /// The time component is exercised with a zero interval, which is always elapsed —
+    /// no sleep, no flake.
+    #[test]
+    fn throttle_emits_on_the_interval_even_below_the_byte_threshold() {
+        let mut t = ProgressThrottle::with(u64::MAX, Duration::ZERO);
+        assert!(t.should_emit(1, 1_000_000));
+        assert!(t.should_emit(2, 1_000_000), "a zero interval is always elapsed");
+    }
+
+    #[test]
+    fn throttle_defaults_are_the_documented_one_mib_and_250_ms() {
+        let t = ProgressThrottle::new();
+        assert_eq!(t.min_bytes, PROGRESS_MIN_BYTES);
+        assert_eq!(t.min_interval, PROGRESS_MIN_INTERVAL);
+        assert_eq!(PROGRESS_MIN_BYTES, 1024 * 1024);
+        assert_eq!(PROGRESS_MIN_INTERVAL, Duration::from_millis(250));
     }
 }
