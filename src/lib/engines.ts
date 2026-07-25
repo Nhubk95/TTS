@@ -66,6 +66,42 @@ export function engineSupportsLanguage(engine: EngineId, lang: string): boolean 
   return coverage.includes(lang);
 }
 
+/**
+ * UI-04. True when the active engine cannot handle the selected language.
+ *
+ * The negation of `engineSupportsLanguage`, named for the UX it drives: D-21/D-22
+ * keep both the language and the engine selectable, so "gap" is a state the app
+ * explains and offers a one-click fix for — never a reason to disable a choice.
+ */
+export function hasLanguageGap(engine: EngineId, lang: string): boolean {
+  return !engineSupportsLanguage(engine, lang);
+}
+
+/**
+ * D-21's mandated strip copy. Returns `null` when there is no gap.
+ *
+ * The apostrophe is the ASCII U+0027 in `doesn't`, not a typographic `’` — the
+ * decision text and every assertion use the ASCII form.
+ *
+ * Only Supertonic can produce a gap in v1.1 (google and kokoro are both `"all"`),
+ * so the engine name is a literal rather than a lookup through `ENGINE_LABELS`,
+ * whose `Supertonic 3 (Offline)` would not read as a sentence here.
+ */
+export function languageGapMessage(engine: EngineId, lang: string): string | null {
+  if (!hasLanguageGap(engine, lang)) return null;
+  const name = SHORT_LANGUAGE_NAME[lang] ?? lang;
+  return `Supertonic doesn't support ${name}`;
+}
+
+/**
+ * UI-SPEC §"Language gap": the copy for the disabled-Play tooltip. Returns `null`
+ * when there is no gap, which is also the signal that Play should stay enabled.
+ */
+export function languageGapTooltip(engine: EngineId, lang: string): string | null {
+  const message = languageGapMessage(engine, lang);
+  return message ? `${message}. Switch to Kokoro to play.` : null;
+}
+
 /** UI-03 / D-23. Supertonic floor is 0.7; everything else 0.5. Ceiling is 2.0 for all. */
 export const SPEED_RANGE: Record<EngineId, { min: number; max: number }> = {
   google: { min: 0.5, max: 2.0 },

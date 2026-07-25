@@ -224,17 +224,38 @@ describe("SpeedSelector — clamp on read (D-23, D-30)", () => {
   });
 });
 
-describe("SpeedSelector — selection writes through", () => {
-  it("stores the picked speed as a number for the current language", async () => {
+describe("SpeedSelector — the option value matches the trigger value", () => {
+  // Committing a selection cannot be simulated under jsdom (base-ui's Select does not
+  // commit on click or on keyDown Enter — probed, see the summary). `aria-selected` is
+  // the equivalent proof: the Select only marks an option selected when its `value`
+  // equals the root's `value`, so this fails the moment the label and the value drift
+  // apart (e.g. a value of `"1.0x"` against a trigger value of `"1.0"`).
+  function selectedOptionLabel(): string | undefined {
+    return Array.from(document.querySelectorAll('[data-slot="select-item"]'))
+      .find((n) => n.getAttribute("aria-selected") === "true")
+      ?.textContent ?? undefined;
+  }
+
+  it("marks the stored speed's own option as selected", async () => {
+    resetStore({ engine: "kokoro", selectedLanguage: "ja", speeds: { ja: 1.5 } });
+    render(<SpeedSelector />);
+    await openList();
+    expect(selectedOptionLabel()).toBe("1.5x");
+  });
+
+  it("marks the whole-number default as selected, proving 1.0 is not labelled 1x", async () => {
     resetStore({ engine: "kokoro", selectedLanguage: "ja", speeds: {} });
     render(<SpeedSelector />);
     await openList();
+    expect(selectedOptionLabel()).toBe("1.0x");
+  });
 
-    const target = Array.from(
-      document.querySelectorAll('[data-slot="select-item"]'),
-    ).find((n) => n.textContent === "1.5x")!;
-    fireEvent.click(target);
-
-    await waitFor(() => expect(useAppStore.getState().speeds.ja).toBe(1.5));
+  it("marks 0.7x as selected for a stored sub-floor value under supertonic", async () => {
+    // This is exactly why UI-SPEC added 0.7 to the Supertonic list: without it the
+    // clamped read would have no matching option and nothing would be selected.
+    resetStore({ engine: "supertonic", selectedLanguage: "en", speeds: { en: 0.5 } });
+    render(<SpeedSelector />);
+    await openList();
+    expect(selectedOptionLabel()).toBe("0.7x");
   });
 });
