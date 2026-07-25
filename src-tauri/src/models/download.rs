@@ -22,7 +22,7 @@ use reqwest::header::{CONTENT_RANGE, RANGE};
 use reqwest::StatusCode;
 use sha2::{Digest, Sha256};
 
-use crate::models::manifest::ModelManifest;
+use crate::models::manifest::{format_mb, ModelManifest, REQUIRED_FREE_BYTES};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DownloadOutcome {
@@ -200,27 +200,78 @@ pub enum InstallPhase {
 /// D-06 + D-07 + D-08 orchestration: precheck disk, download (resuming if possible), verify,
 /// then install — with exactly one silent retry on an integrity failure.
 pub async fn download_and_install(
-    _client: &reqwest::Client,
-    _manifest: &ModelManifest,
-    _models_dir: &Path,
-    _cancel: Arc<AtomicBool>,
-    _on_phase: impl FnMut(InstallPhase),
+    client: &reqwest::Client,
+    manifest: &ModelManifest,
+    models_dir: &Path,
+    cancel: Arc<AtomicBool>,
+    on_phase: impl FnMut(InstallPhase),
 ) -> Result<u64, String> {
-    unimplemented!("task 3")
+    // Pitfall 6 again: the path must exist before `statvfs` / `GetDiskFreeSpaceExW` can be asked
+    // about it. D-06: the precheck runs BEFORE any network call.
+    std::fs::create_dir_all(models_dir).map_err(|e| format!("disk: {e}"))?;
+    let space = crate::models::store::ensure_free_space(models_dir);
+    download_and_install_with_space(space, client, manifest, models_dir, cancel, on_phase).await
 }
 
 /// Testable seam for [`download_and_install`]: the free-space verdict is passed in rather than
 /// measured, mirroring `store::ensure_free_space_with`. Lets a test prove that an insufficient-space
 /// verdict is refused before a single connection is opened, without needing a nearly-full disk.
 pub async fn download_and_install_with_space(
-    _space: Result<u64, u64>,
-    _client: &reqwest::Client,
-    _manifest: &ModelManifest,
-    _models_dir: &Path,
-    _cancel: Arc<AtomicBool>,
-    _on_phase: impl FnMut(InstallPhase),
+    space: Result<u64, u64>,
+    client: &reqwest::Client,
+    manifest: &ModelManifest,
+    models_dir: &Path,
+    cancel: Arc<AtomicBool>,
+    mut on_phase: impl FnMut(InstallPhase),
 ) -> Result<u64, String> {
-    unimplemented!("task 3")
+    if let Err(available) = space {
+        return Err(format!(
+            "disk: not enough free space — {} MB available, {} MB required",
+            format_mb(available),
+            format_mb(REQUIRED_FREE_BYTES)
+        ));
+    }
+    std::fs::create_dir_all(models_dir).map_err(|e| format!("disk: {e}"))?;
+
+    let part = models_dir.join(manifest.part_file_name());
+
+    // Exactly two attempts — D-08's "one automatic clean retry from zero". Only an integrity
+    // failure consumes it; a `network:`, `disk:` or `cancelled` failure returns straight out.
+    for attempt in 0..2 {
+        download_with_range(
+            client,
+            manifest.url,
+            &part,
+            manifest.archive_bytes,
+            cancel.clone(),
+            |downloaded, total| on_phase(InstallPhase::Downloading { downloaded, total }),
+        )
+        .await?;
+
+        on_phase(InstallPhase::Verifying);
+        match verify_sha256(&part, manifest.archive_sha256) {
+            Ok(()) => break,
+            Err(_) if attempt == 0 => {
+                // First mismatch: discard and restart from zero, emitting NO phase at all.
+                // UI-SPEC is explicit that the first mismatch produces no UI — the dialog stays
+                // in the Downloading state with its progress reset.
+                let _ = std::fs::remove_file(&part);
+                continue;
+            }
+            // Second mismatch: surfaces D-08's "Download was corrupted" copy. The `.part` is left
+            // in place deliberately — it is a complete-length file, so `store::model_status_at`
+            // reads it as Missing and the next attempt discards it rather than resuming it.
+            Err(e) => return Err(e),
+        }
+    }
+
+    // D-08: only verified bytes reach the extractor.
+    on_phase(InstallPhase::Installing);
+    let bytes = install_from_archive(&part, models_dir, manifest)?;
+    on_phase(InstallPhase::Done {
+        bytes_on_disk: bytes,
+    });
+    Ok(bytes)
 }
 
 fn hex_lower(bytes: &[u8]) -> String {
