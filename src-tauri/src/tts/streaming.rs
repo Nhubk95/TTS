@@ -37,9 +37,22 @@ pub struct PlaybackAbortState {
 }
 
 /// A sentence chunk with text and its trailing punctuation silence duration.
-pub(crate) struct SentenceChunk {
+///
+/// Fields stay private; the harness reads them through [`sentence_text`] /
+/// [`sentence_silence_ms`] so widening field visibility is never necessary.
+pub struct SentenceChunk {
     text: String,
     silence_ms: u32,
+}
+
+/// Read accessor for [`SentenceChunk::text`] (used by the `spike` facade).
+pub fn sentence_text(c: &SentenceChunk) -> &str {
+    &c.text
+}
+
+/// Read accessor for [`SentenceChunk::silence_ms`] (used by the `spike` facade).
+pub fn sentence_silence_ms(c: &SentenceChunk) -> u32 {
+    c.silence_ms
 }
 
 /// Split text into sentence chunks at defined punctuation marks.

@@ -16,7 +16,6 @@ use sherpa_onnx::{
     GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsModelConfig,
     OfflineTtsSupertonicModelConfig,
 };
-use tauri::{AppHandle, Manager};
 use tokio::task::spawn_blocking;
 
 use super::offline::pcm_to_wav_bytes;
@@ -137,61 +136,23 @@ impl SupertonicEngineState {
 
 /// Compose the Supertonic model directory from an AppData root (per D-12).
 ///
-/// Split out from [`get_supertonic_model_dir`] so headless tests can build the
-/// identical path from a known AppData root without needing an `AppHandle` and
-/// without duplicating the layout string literals.
+/// `AppHandle`-free so both the lazy loader in `commands/tts.rs` and the headless
+/// harnesses build the identical path without duplicating the layout literals.
+///
+/// On macOS, for bundle identifier `com.tts.app`, this resolves to:
+///   ~/Library/Application Support/com.tts.app/models/supertonic/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/
 pub fn supertonic_model_dir_from_app_data(app_data: PathBuf) -> PathBuf {
     app_data
         .join(SUPERTONIC_SUBDIR)
         .join(SUPERTONIC_MODEL_DIRNAME)
 }
 
-/// Resolve the Supertonic model directory under Tauri's AppData (per D-12).
-/// Returns a clear error pointing the dev at the manual download URL if missing.
+/// `SupertonicEngineState`-returning wrapper over [`init_supertonic_tts_from_dir`].
 ///
-/// On macOS, for bundle identifier `com.tts.app`, this resolves to:
-///   ~/Library/Application Support/com.tts.app/models/supertonic/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/
-fn get_supertonic_model_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let app_data = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("Failed to resolve AppData directory: {}", e))?;
-
-    let model_dir = supertonic_model_dir_from_app_data(app_data.clone());
-
-    eprintln!("Supertonic model dir: {}", model_dir.display());
-
-    if !model_dir.exists() {
-        return Err(format!(
-            "Supertonic model directory not found at {}.\n\
-             Download from:\n  {}\n\
-             Then extract into:\n  {}/{}",
-            model_dir.display(),
-            SUPERTONIC_DOWNLOAD_URL,
-            app_data.display(),
-            SUPERTONIC_SUBDIR,
-        ));
-    }
-    Ok(model_dir)
-}
-
-/// Initialize the sherpa-onnx Supertonic 3 TTS engine.
-///
-/// Loads all 7 model files from the AppData directory. Call once during app
-/// startup via the Tauri `setup` hook. Returns Err with a descriptive message
-/// if any file is missing (the caller can fall back to `uninitialized()`).
-pub fn init_engine(app: &AppHandle) -> Result<SupertonicEngineState, String> {
-    let model_dir = get_supertonic_model_dir(app)?;
-    init_engine_from_dir(model_dir)
-}
-
-/// Tauri-free core of [`init_engine`]: build the engine from an already-resolved
-/// model directory.
-///
-/// Kept public and `AppHandle`-free so the headless spike harness
-/// (`tests/supertonic_spike.rs`) exercises the exact same initialization path the
-/// GUI app uses. Phase 2 can also call this directly when the Model Manager has
-/// already resolved a download location.
+/// The app itself no longer uses this shape — the engine now lives in the single
+/// `OfflineEngineSlot` (ENG-05). It is retained because `tests/supertonic_spike.rs`
+/// and `tests/supertonic_voices.rs` are the regression baseline for exactly this
+/// refactor and drive the engine through this type.
 pub fn init_engine_from_dir(model_dir: PathBuf) -> Result<SupertonicEngineState, String> {
     Ok(SupertonicEngineState {
         engine: Arc::new(Mutex::new(Some(init_supertonic_tts_from_dir(model_dir)?))),
@@ -356,13 +317,9 @@ pub fn synth_once(
 /// 70-call coverage matrix: all voices × all supported languages.
 /// Per D-14. Runs back-to-back (no inter-call sleep) under `spawn_blocking`
 /// to keep the Tokio runtime responsive.
-pub async fn run_coverage_matrix(
-    state: tauri::State<'_, SupertonicEngineState>,
-) -> Result<TestSupertonicResult, String> {
-    run_coverage_matrix_with_engine(Arc::clone(&state.engine)).await
-}
-
-/// Tauri-free core of [`run_coverage_matrix`]. See that function for semantics.
+///
+/// The `tauri::State`-taking wrapper was retired with the `test_supertonic` command
+/// (D-09, plan 02-06). This core is driven directly by `tests/supertonic_spike.rs`.
 pub async fn run_coverage_matrix_with_engine(
     engine_arc: Arc<Mutex<Option<OfflineTts>>>,
 ) -> Result<TestSupertonicResult, String> {
@@ -419,13 +376,9 @@ pub async fn run_coverage_matrix_with_engine(
 /// 50-call reuse stress loop: same voice + same lang, back-to-back (no sleep).
 /// Per D-15. Back-to-back pacing is intentional — it's the worst case for
 /// revealing `OfflineTts` internal-state bugs (Pitfall #2).
-pub async fn run_stress_loop(
-    state: tauri::State<'_, SupertonicEngineState>,
-) -> Result<TestSupertonicResult, String> {
-    run_stress_loop_with_engine(Arc::clone(&state.engine)).await
-}
-
-/// Tauri-free core of [`run_stress_loop`]. See that function for semantics.
+///
+/// The `tauri::State`-taking wrapper was retired with the `test_supertonic` command
+/// (D-09, plan 02-06). This core is driven directly by `tests/supertonic_spike.rs`.
 pub async fn run_stress_loop_with_engine(
     engine_arc: Arc<Mutex<Option<OfflineTts>>>,
 ) -> Result<TestSupertonicResult, String> {
@@ -519,13 +472,9 @@ pub async fn run_stress_loop_with_engine(
 /// Unsupported-language probe: send `lang="zh"` and `lang="th"` to Supertonic and
 /// capture the failure mode (expected: empty audio + `Invalid language` LOGE on
 /// stderr, no panic). Per D-16.
-pub async fn run_unsupported_probe(
-    state: tauri::State<'_, SupertonicEngineState>,
-) -> Result<TestSupertonicResult, String> {
-    run_unsupported_probe_with_engine(Arc::clone(&state.engine)).await
-}
-
-/// Tauri-free core of [`run_unsupported_probe`]. See that function for semantics.
+///
+/// The `tauri::State`-taking wrapper was retired with the `test_supertonic` command
+/// (D-09, plan 02-06). This core is driven directly by `tests/supertonic_spike.rs`.
 pub async fn run_unsupported_probe_with_engine(
     engine_arc: Arc<Mutex<Option<OfflineTts>>>,
 ) -> Result<TestSupertonicResult, String> {

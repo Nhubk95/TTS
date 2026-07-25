@@ -3,9 +3,7 @@ use tauri::Manager;
 use crate::state::AppState;
 use crate::tts::engine::{EngineId, LoadedEngine, OfflineEngineSlot};
 use crate::tts::google;
-use crate::tts::offline;
 use crate::tts::streaming;
-use crate::tts::supertonic::{self, SupertonicEngineState, TestSupertonicResult};
 use sherpa_onnx::GenerationConfig;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -112,25 +110,64 @@ async fn ensure_offline_engine(
 
 #[tauri::command]
 pub async fn synthesize(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     text: String,
+    // Google's locale code, e.g. "en-US" / "cmn-CN".
     language_code: String,
+    // The app's bare ISO code, e.g. "en" / "zh". Supertonic needs this, and it
+    // cannot be derived by splitting `language_code` — "cmn-CN" splits to "cmn".
+    lang: String,
     voice_name: String,
     api_key: String,
     engine: String,
-    offline_state: tauri::State<'_, offline::TtsEngineState>,
+    slot: tauri::State<'_, Arc<OfflineEngineSlot>>,
 ) -> Result<Response, String> {
     if text.trim().is_empty() {
         return Err("Text is empty".to_string());
     }
 
-    let audio_bytes = if engine == "offline" {
-        offline::generate_offline_audio(text, voice_name, offline_state).await?
-    } else {
-        google::synthesize_speech(&state.http_client, &api_key, &text, &language_code, &voice_name).await?
+    let id = EngineId::parse(&engine)?;
+
+    let audio_bytes = match id {
+        EngineId::Google => {
+            google::synthesize_speech(
+                &state.http_client,
+                &api_key,
+                &text,
+                &language_code,
+                &voice_name,
+            )
+            .await?
+        }
+        EngineId::Kokoro | EngineId::Supertonic => {
+            validate_language(id, &lang)?;
+            let slot_arc = Arc::clone(&slot);
+            ensure_offline_engine(app, Arc::clone(&slot_arc), id).await?;
+            let sid: i32 = voice_name.parse().unwrap_or(0);
+            let cfg = gen_config_for(id, sid, &lang);
+            crate::tts::engine::generate_from_slot(text, cfg, slot_arc).await?
+        }
     };
 
     Ok(Response::new(audio_bytes))
+}
+
+/// D-11 + D-12: called by the frontend at engine-selection time. Aborts any in-flight
+/// synthesis FIRST so the release path never has to coordinate with a live generation
+/// loop, then drops the resident engine. Idempotent.
+///
+/// Selecting *any* other engine — Google Cloud included — calls this, which is what
+/// makes two resident offline engines structurally impossible rather than unlikely.
+#[tauri::command]
+pub fn release_offline_engine(
+    slot: tauri::State<'_, Arc<OfflineEngineSlot>>,
+    playback_state: tauri::State<'_, streaming::PlaybackAbortState>,
+) {
+    playback_state
+        .abort_flag
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    slot.release();
 }
 
 #[tauri::command]
@@ -242,31 +279,5 @@ mod tests {
     fn gen_config_for_leaves_speed_at_one_for_both_engines() {
         assert_eq!(gen_config_for(EngineId::Kokoro, 0, "en").speed, 1.0);
         assert_eq!(gen_config_for(EngineId::Supertonic, 0, "en").speed, 1.0);
-    }
-}
-
-/// Devtools-only Supertonic spike command. Per D-09, callable from the Tauri
-/// devtools console via `invoke('test_supertonic', { mode: 'coverage' })`.
-///
-/// Modes:
-/// - `"coverage"`    — all voices × 7 langs synthesis calls (D-14)
-/// - `"stress"`      — 50 consecutive same-voice/same-lang calls (D-15, Pitfall #2 gate)
-/// - `"unsupported"` — probe ZH + TH for failure-mode capture (D-16)
-///
-/// Returns a `TestSupertonicResult` (auto-serialized to JSON by Tauri) that the
-/// developer pastes into `.planning/phases/01-supertonic-integration-spike/01-VERIFICATION.md`.
-#[tauri::command]
-pub async fn test_supertonic(
-    mode: String,
-    supertonic_state: tauri::State<'_, SupertonicEngineState>,
-) -> Result<TestSupertonicResult, String> {
-    match mode.as_str() {
-        "coverage" => supertonic::run_coverage_matrix(supertonic_state).await,
-        "stress" => supertonic::run_stress_loop(supertonic_state).await,
-        "unsupported" => supertonic::run_unsupported_probe(supertonic_state).await,
-        other => Err(format!(
-            "Unknown mode: {}. Use 'coverage', 'stress', or 'unsupported'.",
-            other
-        )),
     }
 }

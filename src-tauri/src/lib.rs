@@ -3,23 +3,27 @@ mod models;
 mod state;
 mod tts;
 
-/// Phase 1 spike surface: re-exports the engine internals that the headless
-/// harness in `tests/supertonic_spike.rs` drives, so the spike exercises exactly
-/// the same code path the GUI app uses.
+/// Spike surface: re-exports the engine internals that the headless harnesses in
+/// `tests/supertonic_spike.rs` and `tests/supertonic_voices.rs` drive, so they
+/// exercise exactly the same code path the GUI app uses.
 ///
 /// Deliberately a narrow facade rather than `pub mod tts` — publishing the whole
-/// module would also expose `streaming`/`google` internals that Phase 1 must not
-/// touch. Retired together with the `test_supertonic` command in Phase 2 (D-09).
+/// module would also expose `google` internals the harnesses have no business with.
+///
+/// The devtools `test_supertonic` command it was born alongside is **retired**
+/// (D-09, plan 02-06), but this facade is deliberately **kept**: it is the surface
+/// the regression harness for that very refactor depends on. Removing the command
+/// is safe; removing the facade is not.
 pub mod spike {
+    pub use crate::tts::engine::{generate_from_slot, EngineId, LoadedEngine, OfflineEngineSlot};
     pub use crate::tts::offline::pcm_to_wav_bytes;
+    pub use crate::tts::streaming::{sentence_silence_ms, sentence_text, split_into_sentences};
     pub use crate::tts::supertonic::*;
 }
 
 use state::AppState;
 use tauri::Manager;
-use crate::tts::offline::TtsEngineState;
 use crate::tts::streaming::PlaybackAbortState;
-use crate::tts::supertonic::SupertonicEngineState;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -32,23 +36,10 @@ pub fn run() {
             http_client: reqwest::Client::new(),
         })
         .setup(|app| {
-            let engine_state = crate::tts::offline::init_engine(&app.handle())
-                .unwrap_or_else(|e| {
-                    eprintln!("Warning: Failed to initialize offline TTS engine: {}", e);
-                    TtsEngineState::uninitialized()
-                });
-            app.manage(engine_state);
-
-            // NEW (Phase 1 spike): initialize Supertonic alongside Kokoro.
-            // Falls back to uninitialized() if model files are missing at AppData path —
-            // the test_supertonic command will then return a clear error.
-            let supertonic_state = crate::tts::supertonic::init_engine(&app.handle())
-                .unwrap_or_else(|e| {
-                    eprintln!("Warning: Failed to initialize Supertonic TTS engine: {}", e);
-                    SupertonicEngineState::uninitialized()
-                });
-            app.manage(supertonic_state);
-
+            // D-09: NOTHING offline initializes here. Offline engines load lazily on
+            // first Play, so a Cloud-only user carries zero engines instead of the
+            // ~630 MB two-engine residency this hook used to create before the user
+            // had touched anything.
             app.manage(std::sync::Arc::new(
                 crate::tts::engine::OfflineEngineSlot::empty(),
             ));
@@ -62,9 +53,9 @@ pub fn run() {
             commands::tts::synthesize,
             commands::tts::synthesize_streaming,
             commands::tts::stop_synthesis,
+            commands::tts::release_offline_engine,
             commands::tts::get_voices,
             commands::settings::test_api_key,
-            commands::tts::test_supertonic,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

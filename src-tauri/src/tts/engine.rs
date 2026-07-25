@@ -5,7 +5,7 @@
 //! one slot makes the single-active policy structural, not disciplinary.
 
 use sherpa_onnx::OfflineTts;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -93,10 +93,50 @@ impl OfflineEngineSlot {
     }
 }
 
+/// Non-streaming offline synthesis against whatever engine is resident in the slot.
+///
+/// Engine-agnostic: the caller has already built the right `GenerationConfig` via
+/// `commands::tts::gen_config_for`. This is the former `offline::generate_offline_audio`
+/// with the state type swapped for the slot; all four error strings are preserved
+/// verbatim because `src/hooks/useTts.ts` substring-matches on them.
+pub async fn generate_from_slot(
+    text: String,
+    gen_config: sherpa_onnx::GenerationConfig,
+    slot: Arc<OfflineEngineSlot>,
+) -> Result<Vec<u8>, String> {
+    // Normalize numbers to words before synthesis
+    let normalized = crate::tts::normalize::normalize_numbers(&text);
+
+    tokio::task::spawn_blocking(move || {
+        // A poisoned lock must not strand the engine — recover the guard.
+        let guard = slot.current.lock().unwrap_or_else(|e| e.into_inner());
+        let loaded = guard.as_ref().ok_or_else(|| {
+            "The offline speech model could not be loaded. Try restarting the app.".to_string()
+        })?;
+
+        let audio = loaded
+            .tts
+            .generate_with_config(&normalized, &gen_config, None::<fn(&[f32], f32) -> bool>)
+            .ok_or_else(|| {
+                "Offline speech generation failed. Try again or switch to Google Cloud.".to_string()
+            })?;
+
+        let samples = audio.samples();
+        if samples.is_empty() {
+            return Err("Offline engine produced no audio samples.".to_string());
+        }
+
+        // Pitfall #6: read the rate off the result, never hardcode it.
+        let sample_rate = audio.sample_rate() as u32;
+        crate::tts::offline::pcm_to_wav_bytes(samples, sample_rate)
+    })
+    .await
+    .map_err(|e| format!("Offline TTS task failed: {e}"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
 
     // ---------------------------------------------------------------------
     // EngineId
