@@ -46,6 +46,32 @@ Out-of-scope discoveries logged during execution. Not fixed, by design.
   is the first plan where the message actually surfaces. RESEARCH already flags substring
   error matching as brittle; this is one more instance, not a new class of problem.
 
+### Known limitation (v1.2 backlog): RSS climbs across engine switches and never returns
+
+**Status:** accepted known limitation for v1.1. **Carry to REQUIREMENTS.md's Deferred section at
+phase close.** User decision, 02-02 checkpoint.
+
+- **Observed** (`02-02-rss-probe.json`, two runs on macOS arm64, test binary):
+  releasing Kokoro returns ~357 MB of its ~590 MB load delta but stops ~232–235 MB above
+  baseline; releasing **Supertonic returns 0.06 MB** — effectively nothing. A
+  Kokoro → Supertonic → Kokoro round trip ends at **868 MB / 937 MB** versus an 11 MB baseline,
+  and RSS never drops again after the final load. Both of RESEARCH §Pitfall 1's warning signs
+  are present: a release returning <20% of the load delta, and monotonic climb across switches.
+- **Cause:** ONNX Runtime gives each `InferenceSession` an arena-based CPU allocator that,
+  per the official memory docs, never returns its memory to the system once allocated.
+  The session **is** destroyed correctly (`Drop` → `SherpaOnnxDestroyOfflineTts`, and the
+  release/install log lines interleave in the right order) — the pages just are not given back.
+  `sherpa-onnx 1.13.4` exposes no `enable_cpu_mem_arena` knob: `OfflineTtsModelConfig` carries
+  only `{vits, matcha, kokoro, kitten, zipvoice, pocket, supertonic, num_threads, debug,
+  provider}`.
+- **Only real lever:** host each engine in a **subprocess** so the OS reclaims everything on
+  exit. That is an architectural change (IPC for audio buffers, process lifecycle, crash
+  handling) and is **explicitly out of scope for v1.1**.
+- **What v1.1 does guarantee instead:** at most one engine resident at a time, structurally
+  (one slot, `Drop` before store), and — the part that actually helps users — zero resident
+  offline engines for a Cloud-only user once 02-06 de-eagers the `setup` hook.
+- **Not closed by this probe:** the GUI number. See the note in 02-02-SUMMARY.md; 02-14 owns it.
+
 ### `engine.rs` emits 5 `dead_code` warnings until the slot is wired
 
 - **Observed:** `cargo build` warns that `EngineId`, `LoadedEngine`, `OfflineEngineSlot` and

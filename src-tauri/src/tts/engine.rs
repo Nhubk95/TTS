@@ -235,9 +235,10 @@ mod rss_probe {
 
     /// Resident set size of THIS test process in MB. Copied from
     /// `tests/supertonic_spike.rs` — this is the cargo test binary, NOT the Tauri
-    /// GUI app (no WebView, no Tauri runtime). D-28's real measurement is the GUI
-    /// one in plan 02-12; this probe exists to answer, early, whether ONNX
-    /// Runtime's arena returns memory AT ALL.
+    /// GUI app (no WebView, no Tauri runtime, no app lifecycle). D-28's real
+    /// measurement is the GUI one in plan 02-14, which this probe does NOT
+    /// satisfy; it exists to answer, early, whether ONNX Runtime's arena returns
+    /// memory AT ALL. Answer: essentially no — see 02-02-SUMMARY.md.
     fn rss_mb() -> f64 {
         let pid = std::process::id().to_string();
         let out = Command::new("ps")
