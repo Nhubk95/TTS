@@ -1,8 +1,8 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use base64::Engine as _;
 use serde::Serialize;
-use sherpa_onnx::{GenerationConfig, OfflineTts};
+use sherpa_onnx::GenerationConfig;
 use tauri::ipc::Channel;
 use tokio::task::spawn_blocking;
 
@@ -23,7 +23,9 @@ pub enum ChunkEvent {
     Finished {
         total_chunks: u32,
     },
-    #[allow(dead_code)]
+    /// Emitted when synthesis produced no audio at all (see the total-failure
+    /// guard in [`synthesize_streaming_audio`]). Previously unused — and that was
+    /// precisely the bug.
     Error {
         message: String,
     },
@@ -93,15 +95,20 @@ pub fn split_into_sentences(text: &str) -> Vec<SentenceChunk> {
 }
 
 /// Streaming synthesis: splits text into sentences and generates audio per-sentence.
+///
+/// Engine-agnostic (ENG-04). The `gen_config` is built by the caller via
+/// `commands::tts::gen_config_for`, because the correct config is per-engine:
+/// Supertonic needs `extra.lang` and `num_steps: 8`, Kokoro needs neither. This
+/// function used to construct the config itself from `sid` plus
+/// `..Default::default()`, which meant every Supertonic sentence returned `None`.
+/// Nothing in this file constructs a config any more — that is deliberate.
 pub async fn synthesize_streaming_audio(
     text: String,
-    voice: String,
+    gen_config: GenerationConfig,
     channel: Channel<ChunkEvent>,
-    engine_state: Arc<Mutex<Option<OfflineTts>>>,
+    slot: Arc<crate::tts::engine::OfflineEngineSlot>,
     abort_flag: Arc<AtomicBool>,
 ) -> Result<(), String> {
-    let sid: i32 = voice.parse().unwrap_or(0);
-
     // Normalize numbers to words before splitting
     let normalized = normalize_numbers(&text);
 
@@ -110,22 +117,20 @@ pub async fn synthesize_streaming_audio(
     let total_sentences = sentences.len() as u32;
 
     spawn_blocking(move || {
-        let guard = engine_state
-            .lock()
-            .map_err(|_| "Engine lock poisoned".to_string())?;
-
-        let engine = guard.as_ref().ok_or_else(|| {
+        // A poisoned lock must not strand the engine — recover the guard rather
+        // than failing (matches every other lock site on the slot).
+        let guard = slot.current.lock().unwrap_or_else(|e| e.into_inner());
+        let loaded = guard.as_ref().ok_or_else(|| {
             "The offline speech model could not be loaded. Try restarting the app.".to_string()
         })?;
 
-        let sample_rate = engine.sample_rate() as u32;
-        let mut chunk_index: u32 = 0;
+        // Read off the engine at load time, never hardcoded (Pitfall #6:
+        // Kokoro 24 kHz, Supertonic 44.1 kHz).
+        let sample_rate = loaded.sample_rate;
+        let engine = &loaded.tts;
 
-        let gen_config = GenerationConfig {
-            sid,
-            speed: 1.0,
-            ..Default::default()
-        };
+        let mut chunk_index: u32 = 0;
+        let mut failed: u32 = 0;
 
         for (i, sentence) in sentences.iter().enumerate() {
             // Check abort flag before each sentence
@@ -140,11 +145,15 @@ pub async fn synthesize_streaming_audio(
                 None::<fn(&[f32], f32) -> bool>,
             ) {
                 Some(a) => a,
-                None => continue, // Skip sentences that fail to generate
+                None => {
+                    failed += 1;
+                    continue;
+                }
             };
 
             let samples = audio.samples();
             if samples.is_empty() {
+                failed += 1;
                 continue;
             }
 
@@ -160,6 +169,19 @@ pub async fn synthesize_streaming_audio(
                 silence_ms: sentence.silence_ms,
             });
             chunk_index += 1;
+        }
+
+        // Total failure must not look like success. Without this guard, every
+        // sentence returning `None` — exactly what Supertonic does when
+        // `extra.lang` is missing — emitted `Finished { total_chunks: 0 }`: a
+        // successful-looking result with no audio and no error anywhere.
+        if chunk_index == 0 && failed > 0 {
+            eprintln!("Streaming synthesis produced no audio: {failed} sentence(s) failed");
+            let _ = channel.send(ChunkEvent::Error {
+                message: "Offline speech generation failed. Try again or switch to Google Cloud."
+                    .to_string(),
+            });
+            return Ok(());
         }
 
         // Send finished event

@@ -193,6 +193,18 @@ pub fn init_engine(app: &AppHandle) -> Result<SupertonicEngineState, String> {
 /// GUI app uses. Phase 2 can also call this directly when the Model Manager has
 /// already resolved a download location.
 pub fn init_engine_from_dir(model_dir: PathBuf) -> Result<SupertonicEngineState, String> {
+    Ok(SupertonicEngineState {
+        engine: Arc::new(Mutex::new(Some(init_supertonic_tts_from_dir(model_dir)?))),
+    })
+}
+
+/// Bare-engine core: build a plain [`OfflineTts`] from an already-resolved model directory.
+///
+/// This is what the `OfflineEngineSlot` lazy loader calls (ENG-05). [`init_engine_from_dir`]
+/// wraps it so the Phase 1 spike harnesses (`tests/supertonic_spike.rs`,
+/// `tests/supertonic_voices.rs`) keep driving the identical construction path.
+/// Mirrors `offline::init_kokoro_from_dir`.
+pub fn init_supertonic_tts_from_dir(model_dir: PathBuf) -> Result<OfflineTts, String> {
     // Verify all 7 expected files exist before attempting to load.
     for required in SUPERTONIC_REQUIRED_FILES {
         let p = model_dir.join(required);
@@ -252,9 +264,7 @@ pub fn init_engine_from_dir(model_dir: PathBuf) -> Result<SupertonicEngineState,
         eprintln!("WARN: Expected num_speakers=10 (Supertonic 3), got {}", nspk);
     }
 
-    Ok(SupertonicEngineState {
-        engine: Arc::new(Mutex::new(Some(engine))),
-    })
+    Ok(engine)
 }
 
 /// Synthesis outcome captured at the call site. Never panics; `None`/empty audio

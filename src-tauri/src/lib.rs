@@ -49,6 +49,10 @@ pub fn run() {
                 });
             app.manage(supertonic_state);
 
+            app.manage(std::sync::Arc::new(
+                crate::tts::engine::OfflineEngineSlot::empty(),
+            ));
+
             app.manage(PlaybackAbortState {
                 abort_flag: Arc::new(AtomicBool::new(false)),
             });
