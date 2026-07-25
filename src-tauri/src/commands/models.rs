@@ -8,6 +8,8 @@
 //!   * translating `download.rs`'s error-prefix contract into a machine-readable `kind`.
 
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
 
 use tauri::Manager;
 
@@ -32,15 +34,84 @@ fn supertonic_models_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 /// Maps `download.rs`'s error-message prefixes onto the `kind` the UI switches on.
 /// The prefixes are a contract between the two modules — see `models/download.rs`.
-pub(crate) fn map_failure_kind(_message: &str) -> &'static str {
-    unimplemented!("task 1")
+///
+/// `extract:` deliberately collapses onto `"integrity"` rather than becoming a sixth kind:
+/// an unreadable tarball that passed SHA-256 is, from the user's point of view, the same
+/// event as a corrupted download, and D-08's "Download was corrupted — check your connection
+/// and try again" is the right copy for it. Keeping the kind set at five means 02-11's
+/// frontend union needs no extra arm for a case no user can distinguish.
+pub(crate) fn map_failure_kind(message: &str) -> &'static str {
+    if message.starts_with("network:") {
+        "network"
+    } else if message.starts_with("disk:") {
+        "disk"
+    } else if message.starts_with("integrity:") || message.starts_with("extract:") {
+        "integrity"
+    } else if message == "cancelled" || message.starts_with("cancelled") {
+        "cancelled"
+    } else {
+        "unknown"
+    }
 }
 
 #[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FreeSpaceInfo {
     pub ok: bool,
     pub available_bytes: u64,
     pub required_bytes: u64,
+}
+
+/// DL-01 / DL-06. One call gives the frontend everything it needs: which state the model is
+/// in, how many bytes are already downloaded (for "Resume (X of 123 MB)"), and BOTH manifest
+/// figures so the UI never hardcodes 123 or 139 (D-29).
+///
+/// D-13 calls this on every engine selection, so it must stay cheap: the only filesystem work
+/// is 7 `is_file()` probes plus a `read_dir` walk of one flat 9-file directory.
+#[tauri::command]
+pub fn model_status(app: tauri::AppHandle) -> Result<store::ModelStatusInfo, String> {
+    let dir = supertonic_models_dir(&app)?;
+    Ok(store::model_status_at(&dir, &SUPERTONIC_3))
+}
+
+/// D-06. Called before the download starts, and again by the dialog's `Check again` button.
+///
+/// Never an `Err` for the "not enough room" case — insufficient space is a fact about the
+/// machine, not a failure of the query, and the UI needs both figures to write the warning.
+#[tauri::command]
+pub fn check_model_free_space(app: tauri::AppHandle) -> Result<FreeSpaceInfo, String> {
+    let dir = supertonic_models_dir(&app)?;
+    let (ok, available) = match store::ensure_free_space(&dir) {
+        Ok(a) => (true, a),
+        Err(a) => (false, a),
+    };
+    Ok(FreeSpaceInfo {
+        ok,
+        available_bytes: available,
+        required_bytes: REQUIRED_FREE_BYTES,
+    })
+}
+
+/// DL-05 / D-26. Releases the resident engine FIRST, then deletes the files.
+///
+/// The order is not cosmetic: deleting model files while an engine still holds open handles is
+/// undefined on Windows and leaves a live session pointing at nothing on macOS. Aborting
+/// in-flight synthesis first (the same flag `stop_synthesis` uses) means the release path never
+/// has to coordinate with a running generation loop (D-12).
+///
+/// Returns bytes reclaimed. `store::remove_model_at` errs only if the installed directory
+/// exists and cannot be removed — the user must never be told the model is gone while it is
+/// still on disk.
+#[tauri::command]
+pub fn remove_model(
+    app: tauri::AppHandle,
+    slot: tauri::State<'_, Arc<crate::tts::engine::OfflineEngineSlot>>,
+    playback_state: tauri::State<'_, crate::tts::streaming::PlaybackAbortState>,
+) -> Result<u64, String> {
+    playback_state.abort_flag.store(true, Ordering::Relaxed);
+    slot.release();
+    let dir = supertonic_models_dir(&app)?;
+    store::remove_model_at(&dir, &SUPERTONIC_3)
 }
 
 #[cfg(test)]
@@ -71,6 +142,16 @@ mod tests {
     #[test]
     fn map_failure_kind_recognizes_cancelled() {
         assert_eq!(map_failure_kind("cancelled"), "cancelled");
+    }
+
+    /// 02-05 returns a FIFTH prefix the plan's mapper did not list. An unreadable tarball
+    /// must get D-08's "corrupted" copy, not the generic unknown fallback.
+    #[test]
+    fn map_failure_kind_treats_extract_as_integrity() {
+        assert_eq!(
+            map_failure_kind("extract: archive is missing model.onnx"),
+            "integrity"
+        );
     }
 
     #[test]
