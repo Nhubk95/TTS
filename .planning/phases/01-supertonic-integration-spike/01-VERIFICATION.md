@@ -8,7 +8,7 @@ spike_macos_version: "26.5.2 (arm64)"
 sherpa_onnx_version: "1.13.4 (manifest pin 1.13.2)"
 supertonic_model: sherpa-onnx-supertonic-3-tts-int8-2026-05-11
 decision: proceed
-decision_status: provisional
+decision_status: final
 ---
 
 # Phase 1 — sherpa-onnx Supertonic 3 Integration Spike: Verification
@@ -16,10 +16,13 @@ decision_status: provisional
 > **Scope reduction (per CONTEXT D-04):** macOS-only for Phase 1. Windows + Linux
 > verification deferred to Phase 2. ROADMAP SC #1 read accordingly.
 
-> **Decision status: PROVISIONAL.** Every automated criterion passed. Two items
-> remain **PENDING HUMAN** (see the section of that name): subjective audio
-> audibility, and GUI-app RSS with both engines resident. The go/no-go below is
-> conditional on the listen check passing.
+> **Decision status: FINAL.** Every automated criterion passed, and the human listen
+> check passed — the developer confirmed the EN + JA output is intelligible speech.
+> Two items were **not** closed and are carried forward honestly rather than marked
+> done: SC #1's "no network calls" remains *indirect* evidence (a physically-offline
+> run was never performed), and GUI-app RSS was never captured (deferred to Phase 2,
+> which is where the memory policy actually needs it). Neither can overturn the
+> architectural decision; both are recorded so Phase 2 inherits an accurate picture.
 
 ## Spike Setup
 
@@ -376,8 +379,8 @@ grown to 600–750 MB; they do not represent the true cost of an engine.
 current build. That combination is exactly what ENG-05's single-active policy exists
 to prevent, and this number is the budget to design against.
 
-**PENDING HUMAN:** GUI-app RSS with both engines resident is not captured here — see
-"Pending Human Verification".
+**DEFERRED TO PHASE 2:** GUI-app RSS with both engines resident was not captured —
+see "Human Verification — Outcome".
 
 ## Kokoro Regression Check (D-02)
 
@@ -385,7 +388,7 @@ to prevent, and this number is the budget to design against.
 |------|--------|
 | `cargo test --lib offline` after the sherpa-onnx 1.13.x bump | **pass** |
 | Headless `kokoro_still_works` spike test (loads real model, synthesizes EN) | **pass** — 69 160 samples @ 24 000 Hz, 53 speakers, valid RIFF |
-| Existing Kokoro UI flow plays normally | **PENDING HUMAN** (see below) |
+| Existing Kokoro UI flow plays normally | **not performed** — the GUI session was never started (see "Human Verification — Outcome" #3); deferred to Phase 2 |
 
 The headless test rebuilds Kokoro's config field-for-field rather than calling
 `offline::init_engine`, which is `AppHandle`-bound — D-18 forbids refactoring
@@ -394,7 +397,10 @@ The headless test rebuilds Kokoro's config field-for-field rather than calling
 change.** Noted as a known limitation, not a silent one.
 
 **Verdict: Kokoro unaffected by the sherpa-onnx 1.12.32 → 1.13.4 bump** at the
-engine level. UI-level playback confirmation is pending.
+engine level — it loads, synthesizes, and emits valid 24 kHz WAV. UI-level playback
+was never exercised, so the regression gate is proven at the engine boundary only.
+Phase 2 touches this code path anyway (ENG-05 engine switching) and should confirm
+it end-to-end there.
 
 ## Deviation: how the spike was actually exercised (D-09)
 
@@ -409,7 +415,7 @@ wrapper, so **both paths execute the identical code**.
 
 What this trades:
 - **Lost:** a human ear on every one of the 70 calls. Audibility is now checked on a
-  2-sample spot check instead (see Pending Human).
+  2-sample spot check instead (see "Human Verification — Outcome" #1).
 - **Gained:** repeatability. The spike is a committed, re-runnable artifact rather
   than a one-off console transcript. Phase 2 can regression-check against it, and it
   can run in CI once a model-caching step exists. It also produces exact numeric
@@ -422,28 +428,82 @@ have worked** — `withGlobalTauri` is not enabled in `tauri.conf.json`, so
 `tauri.conf.json` was deliberately left unmodified (Pitfall #3 guard: Supertonic must
 never enter `bundle.resources`).
 
-## Pending Human Verification
+## Human Verification — Outcome
 
-Two criteria cannot be settled by automation. The go/no-go below is **provisional**
-until both are resolved.
+Three items could not be settled by automation. One passed; two are carried forward.
 
-1. **Audio audibility (subjective).** Automation proves non-empty, correctly-sampled
-   float PCM; it cannot prove the audio is intelligible speech rather than noise at
-   the right length. Check via:
-   `cargo test --test supertonic_spike listen_check -- --ignored --nocapture`
-   (plays one EN and one JA sentence; temp WAV deleted immediately, so D-08's
-   no-sample-collection rule still holds).
-2. **GUI-app RSS with both engines resident.** Needs `npm run tauri dev` plus
-   `ps -o rss= -p <pid>`. Test-process RSS (~270 MB per engine) is recorded above as
-   a proxy, but Phase 2's ENG-05 design should use a real GUI number.
+### 1. Audio audibility — **CONFIRMED**
 
-Also unresolved (deferred, not blocking): the sid → M1–M5/F1–F5 voice-name mapping.
+Automation proves non-empty, correctly-sampled float PCM; it cannot prove the audio
+is intelligible speech rather than well-formed noise of the right length. The
+developer ran:
+
+```bash
+cargo test --test supertonic_spike listen_check -- --ignored --nocapture
+```
+
+and confirmed the English and Japanese sentences are audible and intelligible
+("nghe được rồi"). **SC #1's audibility clause is satisfied by direct human
+observation.**
+
+Scope of this evidence: a 2-sample spot check (1 voice × 2 languages), which
+establishes that the pipeline produces real speech. It is *not* a quality
+assessment — no claim is made here about Japanese naturalness or pitch-accent
+correctness. Phase 3 (QUAL-01/02) owns that, and v1.1 ships no JA "upgrade" claim.
+
+### 2. "No network calls during synthesis" — **INDIRECT, not proven offline**
+
+Recommended procedure was to run the listen check with Wi-Fi disabled, which would
+have made this airtight. **That was not confirmed to have been done**, so the
+evidence stands where it was:
+
+- Model files resolve from local AppData; nothing is fetched at synthesis time.
+- Inference is in-process ONNX Runtime CPU (`provider: "cpu"`).
+- Neither `supertonic.rs` nor the spike harness constructs an HTTP client.
+
+This is strong circumstantial evidence and no observed behavior contradicts it, but
+**a physically-offline run remains unperformed.** ENG-03 should not be described as
+empirically proven offline until one is. Cheapest closure: a firewalled or
+network-namespaced CI job in Phase 2, or simply re-running `listen_check` in
+airplane mode.
+
+### 3. GUI-app RSS with both engines resident — **DEFERRED TO PHASE 2**
+
+Not captured. The attempt failed on `npm run tauri dev` because the shell was still
+inside `src-tauri/`, which has no `package.json`; it was not retried. (Tooling is
+fine — the command must be run from the repo root.)
+
+Phase 1 evidence stands as the **test-process** figures recorded in "Memory
+Baseline": 11.9 → 283.2 MB, delta **271.3 MB** for one resident Supertonic engine.
+These are explicitly *not* GUI-app numbers — the Tauri app additionally hosts a
+WebView, the Kokoro engine and the Tauri runtime.
+
+Deferring is appropriate: ENG-05's single-active-engine policy is a Phase 2
+deliverable, and Phase 2 needs the real GUI number measured against its own
+switching logic anyway. Phase 1's per-engine budget is sufficient to design against.
+
+### Also unresolved (deferred, not blocking)
+
+The sid → M1–M5 / F1–F5 voice-name mapping (Phase 2, UI-02).
+
+## Approved Deviation: D-08 and the listen check
+
+D-08 says "no persisted sample collection during the spike." The `listen_check` test
+writes a WAV to the OS temp dir, plays it through `afplay`, and deletes it in the
+same test — audio touches disk transiently because `afplay` requires a file path.
+
+This was **put to the developer explicitly and approved.** Rationale: D-08's purpose
+is to prevent an ad-hoc sample corpus from accruing in Phase 1 and pre-empting
+Phase 3's JA corpus work. Nothing is retained, nothing is committed, and no corpus
+exists after the test exits — so the intent holds while the audibility criterion
+becomes checkable at all. Without it there is no way to hear Supertonic in Phase 1,
+since the app's engine selector is Phase 2 work.
 
 ## Cross-Reference to Phase 1 Success Criteria
 
 | ROADMAP SC | Status | Evidence |
 |------------|--------|----------|
-| SC #1: Supertonic synthesizes audible audio on **macOS** with no network calls (scope-reduced per D-04) | **pass**, audibility provisional | 70/70 coverage; init from local AppData; `provider: "cpu"`, in-process ONNX inference, no HTTP client in the engine or harness. Audibility pending listen check. |
+| SC #1: Supertonic synthesizes audible audio on **macOS** with no network calls (scope-reduced per D-04) | **pass** on audibility; **partial** on no-network | 70/70 coverage; audibility confirmed by human listen check (EN + JA). No-network evidence is indirect only — local AppData load, in-process CPU ONNX, no HTTP client — **no physically-offline run was performed**. |
 | SC #2: 50-call reuse on a single instance, no crash/hang/silent | **pass** | 50/50 ok, latency flat (737 → 738 ms), identical sample counts |
 | SC #3: Language matrix empirically confirmed (EN, JA, KO, FR, DE, ES, VI work; ZH, TH fail cleanly) | **pass** | 70/70 across the 7 langs; ZH/TH return `None` + LOGE with no panic |
 | SC #4: Sample rate read from `audio.sample_rate()` (44.1 kHz); no hardcoded 44100 | **pass** | All 120 generation results reported 44100; dedicated parity test; single grep hit in the warn block |
@@ -452,8 +512,10 @@ Also unresolved (deferred, not blocking): the sid → M1–M5/F1–F5 voice-name
 **Note on SC #1's "no network calls":** the evidence is strong but indirect — model
 files resolve from local AppData, inference is in-process CPU ONNX, and neither
 `supertonic.rs` nor the harness constructs an HTTP client. It was *not* proven by
-running with the network physically disabled. Cheap to close: run the listen check
-with Wi-Fi off (suggested below), or add a firewalled CI job in Phase 2.
+running with the network physically disabled, and that run was not performed during
+this spike. **ENG-03 should be treated as satisfied-by-construction rather than
+empirically proven offline** until a firewalled CI job or an airplane-mode run
+closes it in Phase 2.
 
 **Note on SC #4's sine-wave parity test:** ROADMAP SC #4 mentions a 1 kHz sine-wave
 parity test against Kokoro. That specific method was not used. Equivalent-or-stronger
@@ -463,11 +525,11 @@ so the difference is visible rather than glossed.
 
 ## Go/No-Go Decision
 
-**Go/no-go decision: Proceed to Phase 2** *(provisional — conditional on the listen
-check in "Pending Human Verification" passing)*
+**Go/no-go decision: Proceed to Phase 2** *(final)*
 
-Rationale: every automated success criterion passed, and the two risks that could
-have forced an architecture pivot were both closed decisively. Pitfall #2 — the
+Rationale: every automated success criterion passed, the human listen check
+confirmed the output is intelligible speech, and the two risks that could have
+forced an architecture pivot were both closed decisively. Pitfall #2 — the
 `OfflineTts` instance-reuse crash that most threatened the design — did not
 reproduce at all: 50 consecutive calls with flat latency and byte-identical output.
 Pitfall #6 is structurally prevented, with Supertonic (44.1 kHz) and Kokoro (24 kHz)
@@ -475,10 +537,22 @@ coexisting in one process without a shared constant. The full 70-call voice ×
 language matrix passed without a single empty or errored result, at an aggregate RTF
 of 0.242, which leaves ample headroom for the streaming pattern ENG-04 requires. The
 Kokoro regression gate passed at both unit and real-model level, so the 1.12.32 →
-1.13.4 bump is safe. sherpa-onnx hosts Supertonic 3 in this codebase without the
-`ort`-crate contingency. The only unclosed items are a subjective listen check and a
-GUI-side memory reading — neither can plausibly overturn the architectural decision,
-which is why the decision is recorded as provisional rather than deferred.
+1.13.4 bump is safe. **sherpa-onnx hosts Supertonic 3 in this codebase; the
+`ort`-crate contingency is not needed and Phases 2–4 proceed as roadmapped.**
+
+Two caveats travel with this decision and must not be lost in the "everything
+passed" summary:
+
+1. **ENG-03 is satisfied by construction, not by an offline test.** No run with the
+   network physically disabled was performed. Phase 2 should close this with a
+   firewalled CI job — it is cheap, and ENG-03 is a stated product requirement, so
+   shipping on inference alone would be sloppy.
+2. **No GUI-app memory number exists.** The ~271 MB per-engine figure is
+   test-process RSS. Phase 2's ENG-05 single-active policy must measure the real app
+   before sizing its switching behavior.
+
+Neither caveat can plausibly overturn the architectural decision — which is why the
+decision is final rather than deferred — but both are real gaps, not formalities.
 
 Phase 2 inherits:
 - A working, production-quality `supertonic.rs` — wire it into the `EngineId`
