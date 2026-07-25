@@ -103,10 +103,10 @@ Which phases cover which requirements.
 | ENG-05 | Phase 2 | Partial (02-02) — `OfflineEngineSlot` makes single residency structural and is unit- + real-engine-tested; lazy init and release-on-selection are 02-06/02-12, and the GUI RSS measurement (D-28) is 02-14. **Measured caveat:** releasing an engine does not return RSS to the OS (ONNX arena) — ROADMAP SC #4 amended accordingly |
 | DL-01 | Phase 2 | Partial (02-03) — status classification (the prompt's trigger) lands unit-tested against all 8 coexisting-artifact layouts; command is 02-08, dialog is 02-11/02-13 |
 | DL-02 | Phase 2 | Pending |
-| DL-03 | Phase 2 | Pending |
-| DL-04 | Phase 2 | Pending |
+| DL-03 | Phase 2 | Partial (02-05) — `download_with_range` resumes from the `.part` and all four status branches are unit-tested against a local HTTP double (206 append, Range-ignored 200 truncate, 416 discard, other → `network:`), plus oversized-`.part` discard and `Content-Range` total mismatch; the command + progress Channel are 02-08 and the live 123 MB interrupt/resume run is 02-14 |
+| DL-04 | Phase 2 | Partial (02-05) — `verify_sha256` streams the digest and `download_and_install` implements D-08's one silent retry (exactly two attempts, asserted); unverified bytes provably never reach the extractor. The real tarball digest is exercised end-to-end in 02-14 |
 | DL-05 | Phase 2 | Partial (02-03) — `remove_model_at` reclaims all four artifact kinds and leaves `read_dir` empty; Settings UI + engine unload are 02-08/02-11 |
-| DL-06 | Phase 2 | Partial (02-03) — AppData path helper + the Pitfall-3 `bundle.resources` invariant hold; 02-05 writes the files |
+| DL-06 | Phase 2 | Partial (02-03, 02-05) — AppData path helper + the Pitfall-3 `bundle.resources` invariant hold (02-03); `install_from_archive` now writes there via `.staging-<pid>` + atomic rename, so no failure path leaves a half-installed dir (02-05). The command is 02-08 |
 | UI-01 | Phase 2 | Pending |
 | UI-02 | Phase 2 | Partial (02-04) — the 10 voices are listen-verified (D-17) and land as a flat `SUPERTONIC_VOICES` list with bare-name formatting; **the mapping is INVERTED vs upstream naming — sid 0–4 are Female, sid 5–9 are Male.** `VoiceSelector` wiring is 02-09, per-engine voice memory is 02-14 |
 | UI-03 | Phase 2 | Partial (02-01) — `SPEED_OPTIONS`/`clampSpeedForEngine` (0.7 floor) land unit-tested; `SpeedSelector` wiring is 02-10 |

@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Supertonic Engine
 status: unknown
-stopped_at: Completed 02-04-PLAN.md
-last_updated: "2026-07-25T13:23:12.400Z"
+stopped_at: Completed 02-05-PLAN.md
+last_updated: "2026-07-25T13:45:47.514Z"
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 15
-  completed_plans: 5
+  completed_plans: 6
 ---
 
 # Project State
@@ -24,7 +24,7 @@ See: .planning/PROJECT.md (updated 2026-05-16)
 ## Current Position
 
 Phase: 02 (engine-management-model-manager) — EXECUTING
-Plan: 5 of 14
+Plan: 6 of 14
 
 ## Completed Milestones
 
@@ -61,6 +61,7 @@ Plan: 5 of 14
 | Phase 02 P02 | 32min | 4 tasks | 6 files |
 | Phase 02 P03 | 13min | 3 tasks | 7 files |
 | Phase 02 P04 | 20min | 3 tasks | 4 files |
+| Phase 02 P05 | 12min | 3 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -105,6 +106,10 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 - [Phase 02]: Supertonic sid -> gender is INVERTED vs upstream M1-M5/F1-F5 naming: sid 0-4 are FEMALE, sid 5-9 are MALE (human listen check 2026-07-25, 02-04). Assuming the naive sid 0-4 = male order would have mislabelled all ten voices
 - [Phase 02]: SUPERTONIC_VOICES is ordered by DISPLAY (Male 1..5 then Female 1..5 per UI-SPEC 5) with sid ascending inside each gender block, so array index is never a speaker id - callers must read voice.id
 - [Phase 02]: Supertonic voices render via formatSupertonicVoiceName (bare name); routing them through Kokoro's formatOfflineVoiceName would produce 'Male 1 (Male)' - 02-09 must branch
+- [Phase 02]: 02-05: download.rs tests live in-module (cargo test --lib models::download), not tests/model_download.rs — models is private in the lib.rs 02-06 owns; supersedes 02-VALIDATION.md's command
+- [Phase 02]: 02-05: a local tokio TcpListener HTTP double (no mock-server dep) is how all four DL-03 status branches get tested — only an owned socket can answer a Range request with 200 + full body
+- [Phase 02]: 02-05: error message prefixes network:/disk:/integrity:/extract:/cancelled are a contract 02-08 maps onto DownloadEvent::Failed { kind }
+- [Phase 02]: 02-05: bzip2 0.6's pure-Rust backend round-trips (BzEncoder fixture -> BzDecoder install), closing 02-RESEARCH's LOW-confidence item; the 0.4 fallback was not needed
 
 ### Blockers/Concerns
 
@@ -123,6 +128,6 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 
 ## Session Continuity
 
-Last session: 2026-07-25T13:23:12.397Z
-Stopped at: Completed 02-04-PLAN.md
+Last session: 2026-07-25T13:44:22.427Z
+Stopped at: Completed 02-05-PLAN.md
 Resume: run `/gsd:plan-phase 1` to break down the sherpa-onnx Supertonic Integration Spike
