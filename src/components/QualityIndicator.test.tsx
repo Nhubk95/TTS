@@ -121,20 +121,23 @@ describe("QualityIndicator — language gap (UI-04, D-21, D-22)", () => {
     expect(screen.queryByText("Switch to Google")).toBeNull();
   });
 
-  it("switches the engine to kokoro when the action is clicked", () => {
+  // The action routes through `selectEngineTo` (plan 02-12), so the commit lands after
+  // D-12's stop-playback and D-11's release have been awaited — hence `waitFor` rather
+  // than a synchronous read. The switch is still one click.
+  it("switches the engine to kokoro when the action is clicked", async () => {
     resetStore({ engine: "supertonic", selectedLanguage: "zh" });
     render(<QualityIndicator />);
 
     fireEvent.click(screen.getByRole("button", { name: "Switch to Kokoro" }));
-    expect(useAppStore.getState().engine).toBe("kokoro");
+    await waitFor(() => expect(useAppStore.getState().engine).toBe("kokoro"));
   });
 
-  it("clears itself after the switch, because Kokoro covers zh", () => {
+  it("clears itself after the switch, because Kokoro covers zh", async () => {
     resetStore({ engine: "supertonic", selectedLanguage: "zh" });
     const { container } = render(<QualityIndicator />);
 
     fireEvent.click(screen.getByRole("button", { name: "Switch to Kokoro" }));
-    expect(container).toBeEmptyDOMElement();
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
   it("shows the same strip in the reverse direction — Supertonic chosen while on zh (D-22)", () => {

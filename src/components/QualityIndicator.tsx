@@ -2,6 +2,7 @@ import { TriangleAlert } from "lucide-react";
 import { useAppStore } from "@/stores/appStore";
 import { languageGapMessage } from "@/lib/engines";
 import { Button } from "@/components/ui/button";
+import { selectEngineTo } from "@/hooks/useEngineSelection";
 
 /**
  * The warning strip below the selector row. Two mutually exclusive variants
@@ -22,7 +23,6 @@ import { Button } from "@/components/ui/button";
 export function QualityIndicator() {
   const engine = useAppStore((s) => s.engine);
   const selectedLanguage = useAppStore((s) => s.selectedLanguage);
-  const setEngine = useAppStore((s) => s.setEngine);
 
   // Copy comes from engines.ts, which substitutes SHORT_LANGUAGE_NAME ("Chinese"),
   // not LANGUAGES[].displayName ("Chinese (Mandarin)").
@@ -41,12 +41,15 @@ export function QualityIndicator() {
         />
         <span className="text-sm text-muted-foreground">{gapMessage}</span>
         {/* D-21 locks a SINGLE action. Google Cloud stays reachable through the
-            engine selector, which is never disabled, so no second button. */}
+            engine selector, which is never disabled, so no second button.
+
+            This goes through `selectEngineTo`, not `setEngine`: it is an engine switch
+            like any other, so D-11's release and D-12's stop-playback apply here too. */}
         <Button
           variant="outline"
           size="xs"
           className="ml-2"
-          onClick={() => setEngine("kokoro")}
+          onClick={() => void selectEngineTo("kokoro")}
         >
           Switch to Kokoro
         </Button>

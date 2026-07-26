@@ -61,7 +61,7 @@ import { modelStatus, releaseOfflineEngine } from "@/lib/tauri";
 import { toast } from "sonner";
 import { useAppStore } from "@/stores/appStore";
 import { modelManager, onInstalled } from "@/lib/modelManager";
-import { useEngineSelection } from "@/hooks/useEngineSelection";
+import { useEngineSelection, selectEngineTo } from "@/hooks/useEngineSelection";
 import type { EngineId } from "@/lib/engines";
 
 const modelStatusMock = modelStatus as unknown as Mock;
@@ -141,6 +141,19 @@ describe("D-11 / D-12 — every switch stops playback then releases", () => {
     await select("google");
 
     expect(useAppStore.getState().engine).toBe("google");
+  });
+
+  it("runs the same stop-then-release sequence when called outside React", async () => {
+    setEngineState("supertonic");
+    await selectEngineTo("kokoro");
+
+    expect(calls).toEqual([
+      "stopAudio",
+      "stopActiveStream",
+      "stopSynthesis",
+      "releaseOfflineEngine",
+    ]);
+    expect(useAppStore.getState().engine).toBe("kokoro");
   });
 
   it("is a no-op on the already-active engine: no status call, no release", async () => {
@@ -247,6 +260,23 @@ describe("D-03 — a completed install auto-switches and says so", () => {
     modelManager.handleEvent({ event: "done", data: { bytesOnDisk: 10 } });
 
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("fires once per install even though a second switch door exists", async () => {
+    // `QualityIndicator`'s `Switch to Kokoro` calls `selectEngineTo` directly rather than
+    // mounting the hook, precisely so it does not add a second `onInstalled` subscriber —
+    // two subscribers would switch twice and toast twice.
+    setEngineState("google");
+    renderHook(() => useEngineSelection());
+    await act(async () => {
+      await selectEngineTo("kokoro");
+    });
+
+    act(() => {
+      modelManager.handleEvent({ event: "done", data: { bytesOnDisk: 1 } });
+    });
+
+    expect(toastSuccess).toHaveBeenCalledTimes(1);
   });
 
   it("passes the installed size to the listener", () => {

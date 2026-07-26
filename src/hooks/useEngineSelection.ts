@@ -31,50 +31,56 @@ import { stopAudio } from "@/lib/audio";
 import { stopActiveStream } from "@/hooks/useTts";
 import { onInstalled } from "@/lib/modelManager";
 
+/**
+ * The orchestration itself, outside React.
+ *
+ * It needs no hook state — every read and write goes through the store — and keeping it
+ * callable without subscribing matters: `QualityIndicator`'s one-click `Switch to Kokoro`
+ * (D-21) is a second engine-switch door, and it must go through the same release path
+ * without also subscribing to `onInstalled` (two subscribers would fire D-03's toast
+ * twice).
+ */
+export async function selectEngineTo(next: EngineId): Promise<void> {
+  const store = useAppStore.getState();
+  if (next === store.engine) return;
+
+  // D-12: stop first. `stopAudio` kills the one-shot source; `stopActiveStream` kills the
+  // streaming queue, which schedules its own chunks and would otherwise keep playing;
+  // `stopSynthesis` sets the Rust abort flag.
+  stopAudio();
+  stopActiveStream();
+  await stopSynthesis().catch(() => {});
+  store.setPlaybackState("idle");
+
+  if (next === "supertonic") {
+    let status: ModelStatusInfo | null = null;
+    try {
+      status = await modelStatus();
+    } catch {
+      status = null;
+    }
+    if (!status || status.state !== "installed") {
+      // D-01/D-13: the active engine does NOT change until install succeeds, and a status
+      // call that fails outright fails toward the prompt — never toward a selection the
+      // user cannot play. One download entry point, so this is the same dialog Settings
+      // opens.
+      store.setShowModelManager(true);
+      return;
+    }
+  }
+
+  // D-11. Idempotent in Rust, so it is safe when nothing is loaded, and it runs for a
+  // switch TO Google Cloud as well.
+  await releaseOfflineEngine().catch(() => {});
+
+  // Also applies D-23/D-30's speed clamp for the language currently in view.
+  store.setEngine(next);
+}
+
 export function useEngineSelection() {
   const engine = useAppStore((s) => s.engine);
-  const setEngine = useAppStore((s) => s.setEngine);
-  const setShowModelManager = useAppStore((s) => s.setShowModelManager);
-  const setPlaybackState = useAppStore((s) => s.setPlaybackState);
 
-  const selectEngine = useCallback(
-    async (next: EngineId) => {
-      if (next === engine) return;
-
-      // D-12: stop first. `stopAudio` kills the one-shot source; `stopActiveStream` kills
-      // the streaming queue, which schedules its own chunks and would otherwise keep
-      // playing; `stopSynthesis` sets the Rust abort flag.
-      stopAudio();
-      stopActiveStream();
-      await stopSynthesis().catch(() => {});
-      setPlaybackState("idle");
-
-      if (next === "supertonic") {
-        let status: ModelStatusInfo | null = null;
-        try {
-          status = await modelStatus();
-        } catch {
-          status = null;
-        }
-        if (!status || status.state !== "installed") {
-          // D-01/D-13: the active engine does NOT change until install succeeds, and a
-          // status call that fails outright fails toward the prompt — never toward a
-          // selection the user cannot play. One download entry point, so this is the same
-          // dialog Settings opens.
-          setShowModelManager(true);
-          return;
-        }
-      }
-
-      // D-11. Idempotent in Rust, so it is safe on a google -> google-adjacent switch
-      // where nothing is loaded, and it runs for a switch TO Google Cloud as well.
-      await releaseOfflineEngine().catch(() => {});
-
-      // Also applies D-23/D-30's speed clamp for the language currently in view.
-      setEngine(next);
-    },
-    [engine, setEngine, setShowModelManager, setPlaybackState]
-  );
+  const selectEngine = useCallback((next: EngineId) => selectEngineTo(next), []);
 
   // D-03: a completed install fulfils the request the user already made, so switch and
   // say so — whichever entry point started the download.
