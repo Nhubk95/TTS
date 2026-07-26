@@ -75,7 +75,7 @@ Plans:
 - [x] 02-09-PLAN.md — Unify voice catalogues behind `getVoicesFor(engine, lang)` / `formatVoiceName`, rewrite `VoiceSelector` for three engines with per-engine memory and D-20 seeding
 - [x] 02-10-PLAN.md — `hasLanguageGap`/`languageGapMessage`/`languageGapTooltip`, per-engine `SpeedSelector` with clamp tooltip and the offline-disable bug fix, two-variant `QualityIndicator` (JA note + ZH/TH gap with `Switch to Kokoro`), gap-aware `PlayButton`
 - [x] 02-11-PLAN.md — `ui/progress`, typed model command wrappers, `modelManager` controller singleton, `ModelManagerDialog` (all seven states), background `DownloadIndicator` pill, Settings "Offline models" section with two-step Remove
-- [ ] 02-12-PLAN.md — Three-option `EngineSelector` with deferred commit, `useEngineSelection` (stop → abort → release → verify → commit, auto-switch + ready toast on install), engine-aware `useTts` with per-engine streaming threshold and the D-14 re-download toast
+- [x] 02-12-PLAN.md — Three-option `EngineSelector` with deferred commit, `useEngineSelection` (stop → abort → release → verify → commit, auto-switch + ready toast on install), engine-aware `useTts` with per-engine streaming threshold and the D-14 re-download toast
 - [ ] 02-13-PLAN.md — `[stream-latency]` instrumentation, D-16 first-audio measurement across the 7 languages (human checkpoint), commit the measured `STREAMING_THRESHOLD_CHARS.supertonic` with its evidence
 - [ ] 02-14-PLAN.md — macOS full manual pass (download e2e, resume, airplane-mode offline proof, GUI RSS, migration, removal), Windows pass (D-31), write `02-VERIFICATION.md`
 
