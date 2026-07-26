@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Supertonic Engine
 status: unknown
-stopped_at: Completed 02-10-PLAN.md
-last_updated: "2026-07-25T23:44:02.951Z"
+stopped_at: Completed 02-11-PLAN.md
+last_updated: "2026-07-26T00:06:41.674Z"
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 15
-  completed_plans: 11
+  completed_plans: 12
 ---
 
 # Project State
@@ -24,7 +24,7 @@ See: .planning/PROJECT.md (updated 2026-05-16)
 ## Current Position
 
 Phase: 02 (engine-management-model-manager) — EXECUTING
-Plan: 11 of 14
+Plan: 12 of 14
 
 ## Completed Milestones
 
@@ -67,6 +67,7 @@ Plan: 11 of 14
 | Phase 02 P08 | 9min | 2 tasks | 4 files |
 | Phase 02 P09 | 14min | 2 tasks | 4 files |
 | Phase 02 P10 | 52min | 2 tasks | 7 files |
+| Phase 02 P11 | 17min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -139,6 +140,9 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 - [Phase 02]: 02-10: base-ui TooltipContent IS reachable under jsdom by firing focus on [data-slot=tooltip-trigger] — 02-09's title-attribute substitution is only needed for a disabled base-ui Select, which never opens
 - [Phase 02]: 02-10: speed labels go through formatSpeed because (1.0).toString() is '1' — mapping SPEED_OPTIONS naively would have relabelled 1.0x to 1x, a visible regression tsc cannot see (SpeedSelector and SettingsDialog are both type-checker-silent)
 - [Phase 02]: 02-10: tsc --noEmit 5 -> 4 errors; QualityIndicator's punch-list entry is cleared, survivors are EngineSelector (02-11) and useTts x3 (02-12)
+- [Phase 02]: 02-11: the model download Channel is owned by a module-level singleton, not a component — dismissing the Model Manager keeps the download running (D-02)
+- [Phase 02]: 02-11: formatMb is binary MB and is the single size formatter — 139 MB (extractedBytes) is the disk cost, 123 MB (archiveBytes) the transfer denominator, neither hardcoded (D-29)
+- [Phase 02]: 02-11: the synthesize/synthesizeStreaming wrapper signatures stay with 02-12, which lists src/lib/tauri.ts in its own files_modified — 02-11 extended that file additively only
 
 ### Blockers/Concerns
 
@@ -157,6 +161,6 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 
 ## Session Continuity
 
-Last session: 2026-07-25T23:44:02.948Z
-Stopped at: Completed 02-10-PLAN.md
+Last session: 2026-07-26T00:06:41.671Z
+Stopped at: Completed 02-11-PLAN.md
 Resume: run `/gsd:plan-phase 1` to break down the sherpa-onnx Supertonic Integration Spike
