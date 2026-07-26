@@ -118,7 +118,7 @@ describe("streaming threshold is per engine (D-16)", () => {
     expect(synthesizeMock).toHaveBeenCalledTimes(1);
   });
 
-  it("streams for Supertonic at 80 characters (threshold 60)", async () => {
+  it("streams for Supertonic in English at 80 characters (latin threshold 50)", async () => {
     setUp({ engine: "supertonic", text: text(80) });
     await play();
 
@@ -126,8 +126,47 @@ describe("streaming threshold is per engine (D-16)", () => {
     expect(synthesizeMock).not.toHaveBeenCalled();
   });
 
-  it("does not stream for Supertonic at 40 characters", async () => {
+  it("does not stream for Supertonic in English at 40 characters", async () => {
     setUp({ engine: "supertonic", text: text(40) });
+    await play();
+
+    expect(streamingMock).not.toHaveBeenCalled();
+    expect(synthesizeMock).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * The measurement's headline consequence: Japanese carries ~2.3x more audio
+   * per character than Latin script (~44 ms/char against ~19), so 40 characters
+   * of Japanese is ~1.7 s of one-shot synthesis where 40 characters of English
+   * is well inside the budget. Same text length, opposite correct decision.
+   */
+  it("streams for Supertonic in Japanese at 40 characters (cjk threshold 22)", async () => {
+    setUp({ engine: "supertonic", text: text(40), selectedLanguage: "ja" });
+    await play();
+
+    expect(streamingMock).toHaveBeenCalledTimes(1);
+    expect(synthesizeMock).not.toHaveBeenCalled();
+  });
+
+  it("streams for Supertonic in Korean at 30 characters", async () => {
+    setUp({ engine: "supertonic", text: text(30), selectedLanguage: "ko" });
+    await play();
+
+    expect(streamingMock).toHaveBeenCalledTimes(1);
+    expect(synthesizeMock).not.toHaveBeenCalled();
+  });
+
+  it("does not stream for Supertonic in Japanese at 15 characters", async () => {
+    setUp({ engine: "supertonic", text: text(15), selectedLanguage: "ja" });
+    await play();
+
+    expect(streamingMock).not.toHaveBeenCalled();
+    expect(synthesizeMock).toHaveBeenCalledTimes(1);
+  });
+
+  /** Kokoro's 100 is not script-aware — the same length decides the same way. */
+  it("does not stream for Kokoro in Japanese at 80 characters", async () => {
+    setUp({ engine: "kokoro", text: text(80), selectedLanguage: "ja" });
     await play();
 
     expect(streamingMock).not.toHaveBeenCalled();

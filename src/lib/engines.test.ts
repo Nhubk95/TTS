@@ -8,8 +8,10 @@ import {
   SPEED_OPTIONS,
   SPEED_RANGE,
   STREAMING_THRESHOLD_CHARS,
+  SUPERTONIC_CJK_THRESHOLD_CHARS,
   SUPERTONIC_LANGUAGES,
   clampSpeedForEngine,
+  streamingThresholdFor,
   engineSupportsLanguage,
   hasLanguageGap,
   isOfflineEngine,
@@ -157,8 +159,53 @@ describe("engines: speed clamp (UI-03, D-23, D-30)", () => {
 });
 
 describe("engines: streaming thresholds (D-16)", () => {
-  it("keeps Kokoro at 100 and sets Supertonic to the provisional 60", () => {
-    expect(STREAMING_THRESHOLD_CHARS).toEqual({ kokoro: 100, supertonic: 60 });
+  it("keeps Kokoro at 100 and sets Supertonic to the measured 50", () => {
+    expect(STREAMING_THRESHOLD_CHARS).toEqual({ kokoro: 100, supertonic: 50 });
+  });
+
+  it("sets the Supertonic CJK threshold to the measured 22", () => {
+    expect(SUPERTONIC_CJK_THRESHOLD_CHARS).toBe(22);
+  });
+
+  /**
+   * Plan 02-13 specified `>= 30`, derived from an assumed 400-450 ms fixed
+   * per-call floor. The measurement replaced that premise: the floor is ~500 ms
+   * (266 timed calls, none under 497 ms) and the curve is flat at it up to
+   * ~22 Latin characters and ~11 CJK characters. Below those points a lower
+   * threshold buys nothing — which is what the original `>= 30` was reaching
+   * for. The assertion moved to the measured numbers; the values did not move
+   * to fit the assertion. See 02-13-latency.json.
+   */
+  it("keeps both thresholds above the measured fixed per-call floor", () => {
+    expect(STREAMING_THRESHOLD_CHARS.supertonic).toBeGreaterThanOrEqual(22);
+    expect(SUPERTONIC_CJK_THRESHOLD_CHARS).toBeGreaterThanOrEqual(11);
+  });
+
+  it("gives Supertonic the CJK threshold for Japanese and Korean", () => {
+    expect(streamingThresholdFor("supertonic", "ja")).toBe(22);
+    expect(streamingThresholdFor("supertonic", "ko")).toBe(22);
+  });
+
+  it("gives Supertonic the Latin threshold everywhere else", () => {
+    expect(streamingThresholdFor("supertonic", "en")).toBe(50);
+    expect(streamingThresholdFor("supertonic", "es")).toBe(50);
+    expect(streamingThresholdFor("supertonic", "vi")).toBe(50);
+  });
+
+  /** Kokoro's 100 is a v1.0 carry-over and was never script-aware. */
+  it("never varies Kokoro's threshold by script", () => {
+    expect(streamingThresholdFor("kokoro", "ja")).toBe(100);
+    expect(streamingThresholdFor("kokoro", "ko")).toBe(100);
+    expect(streamingThresholdFor("kokoro", "en")).toBe(100);
+  });
+
+  /**
+   * `zh` is in the CJK set even though Supertonic cannot reach it (UI-04 blocks
+   * ZH/TH before Play). It costs nothing and means the set does not have to be
+   * revisited if a future engine covers Chinese.
+   */
+  it("classifies zh as CJK even though Supertonic cannot reach it", () => {
+    expect(streamingThresholdFor("supertonic", "zh")).toBe(22);
   });
 });
 
