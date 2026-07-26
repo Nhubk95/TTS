@@ -81,10 +81,24 @@ The mechanism:
 | Japanese G2P | **Misaki** (pyopenjtalk — real dictionary) | **espeak-ng** (`ja_dict`) |
 | Lexicons loaded in `offline.rs` | — | `lexicon-us-en.txt` + `lexicon-zh.txt` only |
 
-No Japanese lexicon is loaded, so Japanese falls entirely to espeak-ng, whose kanji handling is weak.
+**The Kokoro model package ships no Japanese lexicon at all** — `find` over
+`src-tauri/models/kokoro-multi-lang-v1_0/` returns only `lexicon-zh.txt`, `lexicon-gb-en.txt` and
+`lexicon-us-en.txt`. So the accurate statement is not "no Japanese lexicon is loaded" but "none is
+available to load": the espeak-ng fallback is **structural, not a configuration oversight**. That
+changes the shape of the v1.2 lever below — it is a question of *sourcing* a Japanese lexicon or G2P,
+not of wiring up one already on disk.
 The five Japanese voices are correct and correctly wired (sid 37–41 = `jf_alpha`, `jf_gongitsune`,
 `jf_nezumi`, `jf_tebukuro`, `jm_kumo`); the voice dropdown populates properly. The defect is
 phonemization, not voice selection.
+
+> **Latent hazard, ruled out in practice but not structurally — unchanged since v1.0, so not a Phase 2
+> defect.** `useTts.ts` resolves `getVoiceFor(engine, lang) ?? lang.defaultVoice`, and `ja.defaultVoice`
+> is the *Google* name `"ja-JP-Neural2-B"`. Reaching Rust, `parse().unwrap_or(0)` turns that into
+> **sid 0** — an English voice reading Japanese. What prevents it is `VoiceSelector`'s auto-select
+> effect writing a valid 37–41 into the store before synthesis is reachable. The populated dropdown is
+> therefore genuine evidence against the hypothesis, but the guarantee comes from effect ordering, not
+> from the type system. Worth a backlog item: make the offline fallback engine-appropriate rather than
+> borrowing a Google voice name.
 
 **Possible v1.2 lever, explicitly out of scope for v1.1:** investigate whether sherpa-onnx can load a
 Japanese lexicon or an alternative G2P for Kokoro. This would change the Kokoro side of the A/B
