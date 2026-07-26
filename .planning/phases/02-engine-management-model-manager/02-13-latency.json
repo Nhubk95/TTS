@@ -1,0 +1,513 @@
+{
+  "cold_first_call_ms": 987,
+  "engine_load_ms": 339,
+  "headline": [
+    {
+      "first_chunk_ms": 972,
+      "first_sentence_chars": 59,
+      "label": "en",
+      "lang": "en",
+      "samples_ms": [
+        972,
+        976,
+        972
+      ],
+      "total_chunks": 4,
+      "total_ms": 3257
+    },
+    {
+      "first_chunk_ms": 1146,
+      "first_sentence_chars": 26,
+      "label": "ja",
+      "lang": "ja",
+      "samples_ms": [
+        1166,
+        1143,
+        1146
+      ],
+      "total_chunks": 4,
+      "total_ms": 3297
+    },
+    {
+      "first_chunk_ms": 975,
+      "first_sentence_chars": 27,
+      "label": "ko",
+      "lang": "ko",
+      "samples_ms": [
+        975,
+        970,
+        975
+      ],
+      "total_chunks": 4,
+      "total_ms": 3194
+    },
+    {
+      "first_chunk_ms": 1153,
+      "first_sentence_chars": 64,
+      "label": "fr",
+      "lang": "fr",
+      "samples_ms": [
+        1156,
+        1147,
+        1153
+      ],
+      "total_chunks": 4,
+      "total_ms": 3625
+    },
+    {
+      "first_chunk_ms": 1166,
+      "first_sentence_chars": 67,
+      "label": "de",
+      "lang": "de",
+      "samples_ms": [
+        1162,
+        1175,
+        1166
+      ],
+      "total_chunks": 4,
+      "total_ms": 3777
+    },
+    {
+      "first_chunk_ms": 1216,
+      "first_sentence_chars": 64,
+      "label": "es",
+      "lang": "es",
+      "samples_ms": [
+        1211,
+        1217,
+        1216
+      ],
+      "total_chunks": 4,
+      "total_ms": 3743
+    },
+    {
+      "first_chunk_ms": 1157,
+      "first_sentence_chars": 61,
+      "label": "vi",
+      "lang": "vi",
+      "samples_ms": [
+        1162,
+        1154,
+        1157
+      ],
+      "total_chunks": 4,
+      "total_ms": 3392
+    },
+    {
+      "first_chunk_ms": 550,
+      "first_sentence_chars": 30,
+      "label": "en (short)",
+      "lang": "en",
+      "samples_ms": [
+        566,
+        550,
+        549
+      ],
+      "total_chunks": 4,
+      "total_ms": 2326
+    },
+    {
+      "first_chunk_ms": 695,
+      "first_sentence_chars": 12,
+      "label": "ja (short)",
+      "lang": "ja",
+      "samples_ms": [
+        694,
+        699,
+        695
+      ],
+      "total_chunks": 4,
+      "total_ms": 2243
+    }
+  ],
+  "num_steps": 8,
+  "reps": 3,
+  "sid": 0,
+  "sweep": [
+    {
+      "first_chunk_ms": 529,
+      "first_sentence_chars": 22,
+      "lang": "en",
+      "ms_per_char": 24.045454545454547,
+      "samples_ms": [
+        525,
+        529,
+        530
+      ]
+    },
+    {
+      "first_chunk_ms": 552,
+      "first_sentence_chars": 30,
+      "lang": "en",
+      "ms_per_char": 18.4,
+      "samples_ms": [
+        552,
+        555,
+        552
+      ]
+    },
+    {
+      "first_chunk_ms": 751,
+      "first_sentence_chars": 40,
+      "lang": "en",
+      "ms_per_char": 18.775,
+      "samples_ms": [
+        751,
+        751,
+        751
+      ]
+    },
+    {
+      "first_chunk_ms": 783,
+      "first_sentence_chars": 48,
+      "lang": "en",
+      "ms_per_char": 16.3125,
+      "samples_ms": [
+        783,
+        783,
+        772
+      ]
+    },
+    {
+      "first_chunk_ms": 971,
+      "first_sentence_chars": 59,
+      "lang": "en",
+      "ms_per_char": 16.45762711864407,
+      "samples_ms": [
+        974,
+        967,
+        971
+      ]
+    },
+    {
+      "first_chunk_ms": 1175,
+      "first_sentence_chars": 70,
+      "lang": "en",
+      "ms_per_char": 16.785714285714285,
+      "samples_ms": [
+        1178,
+        1175,
+        1173
+      ]
+    },
+    {
+      "first_chunk_ms": 1242,
+      "first_sentence_chars": 80,
+      "lang": "en",
+      "ms_per_char": 15.525,
+      "samples_ms": [
+        1247,
+        1240,
+        1242
+      ]
+    },
+    {
+      "first_chunk_ms": 1604,
+      "first_sentence_chars": 101,
+      "lang": "en",
+      "ms_per_char": 15.881188118811881,
+      "samples_ms": [
+        1602,
+        1614,
+        1604
+      ]
+    },
+    {
+      "first_chunk_ms": 521,
+      "first_sentence_chars": 9,
+      "lang": "ja",
+      "ms_per_char": 57.888888888888886,
+      "samples_ms": [
+        525,
+        520,
+        521
+      ]
+    },
+    {
+      "first_chunk_ms": 696,
+      "first_sentence_chars": 12,
+      "lang": "ja",
+      "ms_per_char": 58.0,
+      "samples_ms": [
+        697,
+        696,
+        696
+      ]
+    },
+    {
+      "first_chunk_ms": 759,
+      "first_sentence_chars": 18,
+      "lang": "ja",
+      "ms_per_char": 42.166666666666664,
+      "samples_ms": [
+        758,
+        759,
+        762
+      ]
+    },
+    {
+      "first_chunk_ms": 961,
+      "first_sentence_chars": 21,
+      "lang": "ja",
+      "ms_per_char": 45.76190476190476,
+      "samples_ms": [
+        955,
+        961,
+        975
+      ]
+    },
+    {
+      "first_chunk_ms": 1154,
+      "first_sentence_chars": 26,
+      "lang": "ja",
+      "ms_per_char": 44.38461538461539,
+      "samples_ms": [
+        1146,
+        1158,
+        1154
+      ]
+    },
+    {
+      "first_chunk_ms": 1387,
+      "first_sentence_chars": 33,
+      "lang": "ja",
+      "ms_per_char": 42.03030303030303,
+      "samples_ms": [
+        1387,
+        1389,
+        1378
+      ]
+    },
+    {
+      "first_chunk_ms": 1678,
+      "first_sentence_chars": 42,
+      "lang": "ja",
+      "ms_per_char": 39.95238095238095,
+      "samples_ms": [
+        1692,
+        1678,
+        1669
+      ]
+    },
+    {
+      "first_chunk_ms": 497,
+      "first_sentence_chars": 8,
+      "lang": "ko",
+      "ms_per_char": 62.125,
+      "samples_ms": [
+        497,
+        496,
+        497
+      ]
+    },
+    {
+      "first_chunk_ms": 536,
+      "first_sentence_chars": 11,
+      "lang": "ko",
+      "ms_per_char": 48.72727272727273,
+      "samples_ms": [
+        540,
+        535,
+        536
+      ]
+    },
+    {
+      "first_chunk_ms": 708,
+      "first_sentence_chars": 14,
+      "lang": "ko",
+      "ms_per_char": 50.57142857142857,
+      "samples_ms": [
+        708,
+        708,
+        708
+      ]
+    },
+    {
+      "first_chunk_ms": 976,
+      "first_sentence_chars": 27,
+      "lang": "ko",
+      "ms_per_char": 36.148148148148145,
+      "samples_ms": [
+        976,
+        987,
+        976
+      ]
+    },
+    {
+      "first_chunk_ms": 1040,
+      "first_sentence_chars": 28,
+      "lang": "ko",
+      "ms_per_char": 37.142857142857146,
+      "samples_ms": [
+        1040,
+        1068,
+        974
+      ]
+    },
+    {
+      "first_chunk_ms": 1232,
+      "first_sentence_chars": 34,
+      "lang": "ko",
+      "ms_per_char": 36.23529411764706,
+      "samples_ms": [
+        1219,
+        1232,
+        1247
+      ]
+    },
+    {
+      "first_chunk_ms": 754,
+      "first_sentence_chars": 37,
+      "lang": "fr",
+      "ms_per_char": 20.37837837837838,
+      "samples_ms": [
+        761,
+        754,
+        740
+      ]
+    },
+    {
+      "first_chunk_ms": 916,
+      "first_sentence_chars": 46,
+      "lang": "fr",
+      "ms_per_char": 19.91304347826087,
+      "samples_ms": [
+        916,
+        907,
+        917
+      ]
+    },
+    {
+      "first_chunk_ms": 966,
+      "first_sentence_chars": 54,
+      "lang": "fr",
+      "ms_per_char": 17.88888888888889,
+      "samples_ms": [
+        961,
+        991,
+        966
+      ]
+    },
+    {
+      "first_chunk_ms": 1167,
+      "first_sentence_chars": 64,
+      "lang": "fr",
+      "ms_per_char": 18.234375,
+      "samples_ms": [
+        1166,
+        1167,
+        1172
+      ]
+    },
+    {
+      "first_chunk_ms": 765,
+      "first_sentence_chars": 41,
+      "lang": "de",
+      "ms_per_char": 18.658536585365855,
+      "samples_ms": [
+        765,
+        765,
+        766
+      ]
+    },
+    {
+      "first_chunk_ms": 974,
+      "first_sentence_chars": 55,
+      "lang": "de",
+      "ms_per_char": 17.70909090909091,
+      "samples_ms": [
+        975,
+        970,
+        974
+      ]
+    },
+    {
+      "first_chunk_ms": 1174,
+      "first_sentence_chars": 67,
+      "lang": "de",
+      "ms_per_char": 17.52238805970149,
+      "samples_ms": [
+        1179,
+        1174,
+        1165
+      ]
+    },
+    {
+      "first_chunk_ms": 797,
+      "first_sentence_chars": 41,
+      "lang": "es",
+      "ms_per_char": 19.4390243902439,
+      "samples_ms": [
+        793,
+        797,
+        822
+      ]
+    },
+    {
+      "first_chunk_ms": 964,
+      "first_sentence_chars": 48,
+      "lang": "es",
+      "ms_per_char": 20.083333333333332,
+      "samples_ms": [
+        958,
+        964,
+        975
+      ]
+    },
+    {
+      "first_chunk_ms": 1018,
+      "first_sentence_chars": 56,
+      "lang": "es",
+      "ms_per_char": 18.178571428571427,
+      "samples_ms": [
+        1032,
+        1018,
+        1012
+      ]
+    },
+    {
+      "first_chunk_ms": 1229,
+      "first_sentence_chars": 64,
+      "lang": "es",
+      "ms_per_char": 19.203125,
+      "samples_ms": [
+        1236,
+        1228,
+        1229
+      ]
+    },
+    {
+      "first_chunk_ms": 782,
+      "first_sentence_chars": 43,
+      "lang": "vi",
+      "ms_per_char": 18.186046511627907,
+      "samples_ms": [
+        782,
+        783,
+        781
+      ]
+    },
+    {
+      "first_chunk_ms": 963,
+      "first_sentence_chars": 51,
+      "lang": "vi",
+      "ms_per_char": 18.88235294117647,
+      "samples_ms": [
+        972,
+        963,
+        954
+      ]
+    },
+    {
+      "first_chunk_ms": 1179,
+      "first_sentence_chars": 61,
+      "lang": "vi",
+      "ms_per_char": 19.327868852459016,
+      "samples_ms": [
+        1160,
+        1179,
+        1196
+      ]
+    }
+  ]
+}
