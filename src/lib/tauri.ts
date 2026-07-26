@@ -1,8 +1,17 @@
 import { invoke, Channel } from "@tauri-apps/api/core";
 
+/**
+ * One-shot synthesis for every engine (plan 02-06's `EngineId` dispatcher).
+ *
+ * `languageCode` and `lang` are BOTH required and are NOT interchangeable: Google needs
+ * `"cmn-CN"`, Supertonic needs `"zh"`, and `"cmn-CN".split("-")[0]` is `"cmn"`. Dropping
+ * `lang` does not fail loudly — 02-06 measured that Supertonic silently phonemizes as
+ * English when the bare code is missing.
+ */
 export async function synthesize(
   text: string,
   languageCode: string,
+  lang: string,
   voiceName: string,
   apiKey: string,
   engine: string
@@ -10,6 +19,7 @@ export async function synthesize(
   return invoke<ArrayBuffer>("synthesize", {
     text,
     languageCode,
+    lang,
     voiceName,
     apiKey,
     engine,
@@ -45,16 +55,39 @@ export type ChunkEvent =
   | { event: "finished"; data: { totalChunks: number } }
   | { event: "error"; data: { message: string } };
 
+/**
+ * Sentence-by-sentence synthesis. Offline engines only — Rust answers google with
+ * `Err("Streaming is only available for offline engines")`.
+ *
+ * `lang` is the bare app code (`"ja"`), never Google's (`"ja-JP"`); see `synthesize`.
+ */
 export async function synthesizeStreaming(
   text: string,
   voice: string,
+  lang: string,
+  engine: string,
   onChunk: Channel<ChunkEvent>
 ): Promise<void> {
-  return invoke<void>("synthesize_streaming", { text, voice, onChunk });
+  return invoke<void>("synthesize_streaming", {
+    text,
+    voice,
+    lang,
+    engine,
+    onChunk,
+  });
 }
 
 export async function stopSynthesis(): Promise<void> {
   return invoke<void>("stop_synthesis", {});
+}
+
+/**
+ * D-11/D-12: aborts in-flight synthesis then drops the resident offline engine.
+ * Idempotent — calling it with no engine loaded is a no-op, so every engine switch
+ * (including a switch to Google Cloud) can call it unconditionally.
+ */
+export async function releaseOfflineEngine(): Promise<void> {
+  return invoke<void>("release_offline_engine", {});
 }
 
 // --- Model manager (plan 02-08's five commands, DL-01..DL-06) ---
