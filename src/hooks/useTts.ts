@@ -11,7 +11,7 @@ import { getLanguage } from "@/lib/languages";
 import {
   hasLanguageGap,
   isOfflineEngine,
-  STREAMING_THRESHOLD_CHARS,
+  streamingThresholdFor,
 } from "@/lib/engines";
 
 // Track the active stream queue for stop support
@@ -102,10 +102,13 @@ export function useTts() {
       }
 
       // Streaming path for long offline text. D-16: the threshold is per-engine
-      // (kokoro 100, supertonic 60), not the shared 100-char constant v1.0 used.
+      // AND, for Supertonic, per script — kokoro 100, supertonic 50 for Latin
+      // and 22 for CJK. Measured in plan 02-13; Japanese carries ~2.3x more
+      // audio per character than Latin, so a single constant put one script or
+      // the other outside the ~1 s first-audio budget.
       if (
         isOfflineEngine(engine) &&
-        text.trim().length >= STREAMING_THRESHOLD_CHARS[engine]
+        text.trim().length >= streamingThresholdFor(engine, selectedLanguage)
       ) {
         const queue = new AudioStreamQueue(currentSpeed);
         activeStreamQueue = queue;

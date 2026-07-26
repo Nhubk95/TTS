@@ -146,19 +146,91 @@ export function clampSpeedForEngine(engine: EngineId, speed: number): number {
  * D-16. Text at or above this many characters streams sentence-by-sentence
  * instead of synthesizing in one shot.
  *
- * `kokoro: 100` carries over unchanged from v1.0.
+ * Below the threshold a text is synthesized whole, so the threshold is precisely
+ * *the length at which one-shot synthesis would breach the ~1 s first-audio
+ * budget*. That is the quantity plan 02-13 measured.
  *
- * `supertonic: 60` is **PROVISIONAL**, derived from Phase 1's measured RTF of
- * 0.242: 1000 ms of compute yields ~4.13 s of audio, which is roughly 55-60
- * characters of Latin script (~21-23 for CJK) — i.e. the largest first chunk that
- * still starts audio inside the ~1 s budget. Plan **02-13** measures the real
- * per-sentence latency in the running app and updates this constant with the
- * evidence; 02-12 only wired the lookup (`STREAMING_THRESHOLD_CHARS[engine]` in
- * `useTts`) and deliberately did not change the number. `num_steps` carries no
- * duration signal, so there is nothing in the engine config to infer it from
- * (measured, 02-06).
+ * `kokoro: 100` — the v1.0 value, unchanged.
+ *
+ * `supertonic: 50` — **MEASURED 2026-07-26** on **Apple M2 Ultra / macOS 26.5.2**,
+ * sherpa-onnx 1.13.4, `num_steps: 8`, `num_threads: 2`. This is the Latin-script
+ * value; see {@link SUPERTONIC_CJK_THRESHOLD_CHARS} for Japanese and Korean, and
+ * read both through {@link streamingThresholdFor}.
+ *
+ * The evidence is 35 first-sentence lengths across all seven Supertonic
+ * languages, median of 3, run twice with agreement inside 2%:
+ * `.planning/phases/02-engine-management-model-manager/02-13-latency.json`, with
+ * the narrative in `02-13-SUMMARY.md` § "D-16 first-audio latency measurement".
+ * Re-runnable via `cd src-tauri && cargo test --lib latency_probe -- --ignored
+ * --nocapture --test-threads=1`.
+ *
+ * - Spanish, not English, sets the Latin bound: it is the slowest Latin language
+ *   at ~20 ms per character against English's ~16. **es 48 chars → 964 ms**;
+ *   es 56 → 1018 ms. So 49 characters is the longest one-shot still inside
+ *   budget, and 50 is where chunking starts.
+ * - Observed fixed per-call floor: **~500 ms**. Across 266 timed calls none came
+ *   in under 497 ms, and the curve is flat at that floor up to ~22 Latin
+ *   characters — so a Latin threshold below ~22 buys nothing.
+ * - The previous **provisional 60** was wrong for six of the seven languages: at
+ *   the ~60-character band only English (972 ms) and Korean (975 ms) were inside
+ *   budget, while fr/de/es/vi/ja all measured 1146-1217 ms.
+ * - `num_steps` carries no duration signal, so nothing in the engine config could
+ *   have been used to infer this (measured, 02-06).
+ *
+ * **This is an upper bound.** Every figure is Apple Silicon; an Intel Windows
+ * laptop will be materially slower. No safety margin was subtracted, deliberately:
+ * the ~500 ms floor scales with the hardware too, so padding downward could not
+ * make the budget reachable on a slow machine and would only cost Latin prosody
+ * on a fast one. Plan 02-14's Windows pass (D-31) records the real figure there.
  */
 export const STREAMING_THRESHOLD_CHARS: Record<OfflineEngineId, number> = {
   kokoro: 100,
-  supertonic: 60,
+  supertonic: 50,
 };
+
+/**
+ * D-16, CJK half. Japanese and Korean carry roughly 2.3x more audio per
+ * character than Latin script (~44 and ~36-50 ms/char against ~16-20), so one
+ * constant cannot serve both.
+ *
+ * `22` — **MEASURED 2026-07-26**, same run and machine as
+ * {@link STREAMING_THRESHOLD_CHARS}. Japanese is the denser of the two and sets
+ * the bound: **ja 21 chars → 961 ms**; ja 26 → 1154 ms. Korean is more forgiving
+ * (27 → 976 ms), so 22 is conservative for it by design — one CJK number, set by
+ * the harder language.
+ *
+ * The measured cost of *not* doing this: at a single 50-character threshold a
+ * 42-character Japanese text falls below it and goes one-shot at **1678 ms**,
+ * where chunking opens it at ~760 ms. That is what rejected the simpler option.
+ *
+ * The CJK flat region ends around 11-14 characters, so 22 is above the ~500 ms
+ * per-call floor and genuinely buys something.
+ */
+export const SUPERTONIC_CJK_THRESHOLD_CHARS = 22;
+
+/**
+ * Languages whose characters carry enough audio to need the CJK threshold.
+ *
+ * `zh` is included even though Supertonic cannot reach it — UI-04 blocks ZH/TH
+ * before Play — so the set does not need revisiting if a future engine covers
+ * Chinese. `vi` is deliberately absent: it is Latin script and measured as such
+ * (51 chars → 963 ms, in line with the other Latin languages).
+ */
+const CJK_LANGS = new Set(["ja", "ko", "zh"]);
+
+/**
+ * D-16. The streaming threshold for an engine in a given language.
+ *
+ * The single entry point — `STREAMING_THRESHOLD_CHARS[engine]` alone is correct
+ * only for Latin script under Supertonic. Kokoro's 100 is script-blind and stays
+ * that way; it is a v1.0 carry-over that was never measured per script.
+ */
+export function streamingThresholdFor(
+  engine: OfflineEngineId,
+  lang: string
+): number {
+  if (engine === "supertonic" && CJK_LANGS.has(lang)) {
+    return SUPERTONIC_CJK_THRESHOLD_CHARS;
+  }
+  return STREAMING_THRESHOLD_CHARS[engine];
+}
