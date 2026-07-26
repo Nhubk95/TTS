@@ -24,7 +24,11 @@ use std::sync::Arc;
 /// `speed` stays 1.0 for both engines on purpose: speed never reaches Rust. `useTts.ts` passes it
 /// to `playAudio()`, which sets `AudioBufferSourceNode.playbackRate` with `preservesPitch = true`.
 /// There is no engine-side speed knob to look for.
-fn gen_config_for(engine: EngineId, sid: i32, lang: &str) -> GenerationConfig {
+/// `pub(crate)` so the D-16 latency probe in `tts::streaming` can measure the
+/// streaming path with the EXACT config the app builds, rather than a replica
+/// that could silently drift from it (02-06 already found one place where a
+/// wrong config produced confidently-wrong audio with no error anywhere).
+pub(crate) fn gen_config_for(engine: EngineId, sid: i32, lang: &str) -> GenerationConfig {
     match engine {
         EngineId::Supertonic => {
             let mut extra: HashMap<String, serde_json::Value> = HashMap::new();
