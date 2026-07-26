@@ -44,6 +44,25 @@ async function openList() {
   await waitFor(() => expect(optionNodes().length).toBeGreaterThan(0));
 }
 
+function highlighted(): Element | null {
+  return document.querySelector('[data-slot="select-item"][data-highlighted]');
+}
+
+/**
+ * Picks an option the way a user does. A base-ui `Select` ignores synthetic clicks under
+ * jsdom (probed — `pointerDown`/`pointerUp`/`click` all leave `onValueChange` uncalled),
+ * but keyboard navigation works: `data-highlighted` tracks the cursor and `Enter` commits.
+ */
+async function chooseOption(label: string) {
+  await openList();
+  for (let i = 0; i < optionNodes().length + 1; i++) {
+    if (highlighted()?.textContent === label) break;
+    fireEvent.keyDown(highlighted() ?? document.body, { key: "ArrowDown" });
+  }
+  expect(highlighted()?.textContent).toBe(label);
+  fireEvent.keyDown(highlighted() as Element, { key: "Enter" });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   currentEngine = "google";
@@ -69,7 +88,12 @@ describe("EngineSelector — options (UI-01, D-24)", () => {
 
     for (const node of optionNodes()) {
       expect(node.textContent).not.toMatch(/Downloaded|Not downloaded|MB|recommended/i);
-      expect(node.querySelector("svg")).toBeNull();
+      // The only glyph any item may carry is base-ui's selected-value check indicator,
+      // which the primitive renders on the active item alone. An unselected item holding
+      // an svg would mean a per-engine icon was added.
+      if (!node.hasAttribute("data-selected")) {
+        expect(node.querySelector("svg")).toBeNull();
+      }
     }
   });
 
@@ -100,14 +124,11 @@ describe("EngineSelector — trigger", () => {
   it("keeps the previous engine on screen when Supertonic is chosen and not committed", async () => {
     currentEngine = "kokoro";
     render(<EngineSelector />);
-    await openList();
-
-    const supertonic = optionNodes().find(
-      (n) => n.textContent === "Supertonic 3 (Offline)"
-    ) as HTMLElement;
-    fireEvent.click(supertonic);
+    await chooseOption("Supertonic 3 (Offline)");
 
     // The hook was asked; it did not commit (missing model), so the trigger is unchanged.
+    // The `Select` is fully controlled by the store value, so it holds no divergent
+    // internal selection to revert.
     expect(selectEngine).toHaveBeenCalledWith("supertonic");
     expect(triggerText()).toBe("Kokoro v1.0 (Offline)");
   });

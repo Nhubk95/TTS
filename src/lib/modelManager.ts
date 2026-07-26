@@ -46,12 +46,32 @@ export function percentOf(downloaded: number, total: number): number {
   return Math.min(100, Math.max(0, Math.round((downloaded / total) * 100)));
 }
 
+type InstalledListener = (bytesOnDisk: number) => void;
+const installedListeners = new Set<InstalledListener>();
+
+/**
+ * Fires once per successful install. Returns an unsubscribe function.
+ *
+ * Lives here rather than in the store so D-03's auto-switch works no matter which entry
+ * point started the download — the selector (D-01/D-13) or Settings (D-25). The store
+ * would only carry the transition back to `idle`, which is indistinguishable from a reset.
+ */
+export function onInstalled(listener: InstalledListener): () => void {
+  installedListeners.add(listener);
+  return () => {
+    installedListeners.delete(listener);
+  };
+}
+
 /** The in-flight invoke. Non-null exactly while a download is running. */
 let inFlight: Promise<number> | null = null;
 /** Held so the Channel is not garbage-collected mid-download. */
 let channel: Channel<DownloadEvent> | null = null;
 
 export const modelManager = {
+  /** Re-exported on the object so a caller holding only `modelManager` can subscribe. */
+  onInstalled,
+
   /**
    * Whether this module currently owns a running download. The UI reads the store, not
    * this — the store is what re-renders. This exists for callers that need the fact
@@ -139,9 +159,14 @@ export const modelManager = {
         return;
 
       case "done":
-        // Back to idle. The engine auto-switch and the "Supertonic ready" toast belong to
-        // plan 02-12, which subscribes to this transition — do NOT call setEngine here.
+        // Back to idle first, so a listener that re-reads the store sees a settled slice.
+        // The engine auto-switch and the "Supertonic ready" toast (D-03) live in
+        // `useEngineSelection`, which subscribes through `onInstalled` — this module still
+        // does not call `setEngine` itself.
         store.resetDownload();
+        for (const listener of installedListeners) {
+          listener(event.data.bytesOnDisk);
+        }
         return;
 
       case "failed": {
