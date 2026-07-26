@@ -151,9 +151,12 @@ export function clampSpeedForEngine(engine: EngineId, speed: number): number {
  * `supertonic: 60` is **PROVISIONAL**, derived from Phase 1's measured RTF of
  * 0.242: 1000 ms of compute yields ~4.13 s of audio, which is roughly 55-60
  * characters of Latin script (~21-23 for CJK) — i.e. the largest first chunk that
- * still starts audio inside the ~1 s budget. Plan 02-12 measures the real
+ * still starts audio inside the ~1 s budget. Plan **02-13** measures the real
  * per-sentence latency in the running app and updates this constant with the
- * evidence.
+ * evidence; 02-12 only wired the lookup (`STREAMING_THRESHOLD_CHARS[engine]` in
+ * `useTts`) and deliberately did not change the number. `num_steps` carries no
+ * duration signal, so there is nothing in the engine config to infer it from
+ * (measured, 02-06).
  */
 export const STREAMING_THRESHOLD_CHARS: Record<OfflineEngineId, number> = {
   kokoro: 100,

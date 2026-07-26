@@ -173,3 +173,25 @@ therefore sees a trigger reading `Default Voice` and no explanation of why the c
   offline branch already does for its two disabled cases.
 - No test asserts the unreachable `<div>`; `VoiceSelector.test.tsx` asserts the reachable truth
   (disabled + `Default Voice`) and separately covers the populated Google list.
+
+## From plan 02-12 (engine selection + engine-aware play path)
+
+### `VoiceSelector`'s `modelInstalled` prop is still defaulting to `true`
+
+02-09 added the prop and 02-11 named `modelManager.refreshStatus()` as the way to supply the real
+value. 02-12 did not wire it: `App.tsx` and `VoiceSelector.tsx` are outside this plan's
+`files_modified`, and the state the prop guards is only reachable while Supertonic is already the
+active engine — which, after 02-12's deferred commit (D-01/D-13), only happens once the model is
+verified installed. `true` is therefore the honest value today rather than a stub. If a future plan
+makes Supertonic reachable without a verified install, the prop must be fed for real.
+
+### `useTts` still substring-matches Rust error strings
+
+02-12 corrected the live drift (`Missing Kokoro model file` now routes to the reinstall copy instead
+of falling through to the generic one, and the Supertonic missing-file / missing-directory strings
+route to D-14's toast), but the mechanism is unchanged: eight `message.includes(...)` fragments
+against strings Rust formats. 02-CONTEXT lists the structured-error refactor as explicitly deferred
+and 02-12's plan repeats the instruction, so it was not done. Every fragment now carries a comment
+naming the Rust file that emits it, which is the cheapest thing that keeps the two ends honest until
+`ChunkEvent`-style typed error kinds (02-08's `DownloadEvent.kind` is the model) reach the synthesis
+commands.
