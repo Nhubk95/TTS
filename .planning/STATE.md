@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Supertonic Engine
 status: unknown
-stopped_at: Completed 02-12-PLAN.md
-last_updated: "2026-07-26T00:28:53.309Z"
+stopped_at: Completed 02-13-PLAN.md
+last_updated: "2026-07-26T01:04:35.542Z"
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 15
-  completed_plans: 13
+  completed_plans: 14
 ---
 
 # Project State
@@ -24,7 +24,7 @@ See: .planning/PROJECT.md (updated 2026-05-16)
 ## Current Position
 
 Phase: 02 (engine-management-model-manager) — EXECUTING
-Plan: 13 of 14
+Plan: 14 of 14
 
 ## Completed Milestones
 
@@ -69,6 +69,7 @@ Plan: 13 of 14
 | Phase 02 P10 | 52min | 2 tasks | 7 files |
 | Phase 02 P11 | 17min | 3 tasks | 11 files |
 | Phase 02 P12 | 13min | 2 tasks | 14 files |
+| Phase 02 P13 | 23min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -146,6 +147,10 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 - [Phase 02]: 02-11: the synthesize/synthesizeStreaming wrapper signatures stay with 02-12, which lists src/lib/tauri.ts in its own files_modified — 02-11 extended that file additively only
 - [Phase 02]: 02-12: the engine selector commits Supertonic only after model_status verifies the install (D-01/D-13); a failed or rejected check opens the Model Manager and leaves the selection untouched
 - [Phase 02]: 02-12: engine-switch orchestration is a module function (selectEngineTo), not hook-only, so QualityIndicator's Switch to Kokoro reuses the D-11/D-12 release path without a second onInstalled subscriber
+- [Phase 02]: 02-13: D-16's Supertonic streaming threshold is MEASURED and script-aware — latin=50 (bounded by Spanish, 48 chars -> 964 ms), cjk=22 (bounded by Japanese, 21 chars -> 961 ms), read through streamingThresholdFor(engine, lang). Apple M2 Ultra / macOS 26.5.2 upper bound; 02-14's Windows pass owns the real figure
+- [Phase 02]: 02-13: CORRECTION — the fixed per-call floor is ~500 ms, not the assumed 400-450. Phase 1's '510 ms for an 11-char JA sentence' was the floor itself read as a data point. 266 timed calls, none under 497 ms. The plan's >= 30 threshold assertion was replaced by the measured >= 22 latin / >= 11 cjk
+- [Phase 02]: 02-13: CORRECTION — the provisional 60 was wrong for six of seven languages (only en 972 ms and ko 975 ms were inside the ~1 s budget). An aggregate RTF averages Latin's ~16-20 ms/char with CJK's ~36-50 into a number correct for neither, and hid that Spanish not English sets the Latin bound
+- [Phase 02]: 02-13: tauri::ipc::Channel::new is constructible with no Tauri runtime, so a real Tauri command path can be measured headlessly in-crate — latency_probe in streaming.rs drives the shipped synthesize_streaming_audio end to end
 
 ### Blockers/Concerns
 
@@ -164,6 +169,6 @@ User-confirmed v1.1 decisions (from research/SUMMARY.md "Decisions Required"):
 
 ## Session Continuity
 
-Last session: 2026-07-26T00:28:40.286Z
-Stopped at: Completed 02-12-PLAN.md
+Last session: 2026-07-26T01:04:20.956Z
+Stopped at: Completed 02-13-PLAN.md
 Resume: run `/gsd:plan-phase 1` to break down the sherpa-onnx Supertonic Integration Spike

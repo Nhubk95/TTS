@@ -185,7 +185,7 @@ active engine — which, after 02-12's deferred commit (D-01/D-13), only happens
 verified installed. `true` is therefore the honest value today rather than a stub. If a future plan
 makes Supertonic reachable without a verified install, the prop must be fed for real.
 
-### `useTts` still substring-matches Rust error strings
+### `useTts` still substring-matches Rust error strings (continued below)
 
 02-12 corrected the live drift (`Missing Kokoro model file` now routes to the reinstall copy instead
 of falling through to the generic one, and the Supertonic missing-file / missing-directory strings
@@ -195,3 +195,57 @@ and 02-12's plan repeats the instruction, so it was not done. Every fragment now
 naming the Rust file that emits it, which is the cheapest thing that keeps the two ends honest until
 `ChunkEvent`-style typed error kinds (02-08's `DownloadEvent.kind` is the model) reach the synthesis
 commands.
+
+## Found during 02-13
+
+### CORRECTION: the fixed per-call floor is ~500 ms, not 400-450 ms
+
+- **What the plan and 02-RESEARCH carried:** a fixed per-call floor of **400-450 ms**, sourced
+  from Phase 1's "shortest observed call was 510 ms for an 11-character Japanese sentence", plus
+  the derived guidance that "dropping the threshold below ~30 chars buys nothing".
+- **What is actually true (MEASURED 2026-07-26, Apple M2 Ultra / macOS 26.5.2, 266 timed calls
+  across two full runs):** **no call at any length in any of the seven languages came in under
+  497 ms.** The floor is **~500 ms**. Phase 1's 510 ms figure was not an 11-character data point
+  sitting above the floor — it *was* the floor, read as if it were a point on the curve.
+- **Where the flat region actually ends:** ~22 Latin characters (en 22 -> 529 ms, en 30 -> 552 ms
+  — 23 ms across 8 characters) and ~11 CJK characters (ko 8 -> 497, ko 11 -> 536; ja 9 -> 521).
+  So "below ~30 chars buys nothing" holds for **Latin** but is wrong for **CJK**, where a
+  threshold in the low 20s is still meaningfully above the floor.
+- **Consequence already applied:** plan 02-13's `>= 30` behaviour assertion was replaced by
+  `>= 22` (Latin) and `>= 11` (CJK) in `src/lib/engines.test.ts`. The assertion moved to the
+  measurement; the values were not moved to fit the assertion.
+- **Action for whoever quotes the floor again:** cite `02-13-latency.json`, not Phase 1's 510 ms.
+
+### CORRECTION: the provisional 60-char threshold was wrong for six of seven languages
+
+- **What research derived:** `supertonic: 60`, from Phase 1's aggregate RTF 0.242 — sound
+  arithmetic on the inputs available, and the plan itself flagged it as provisional.
+- **What the measurement shows:** at the ~60-character band **only English (972 ms) and Korean
+  (975 ms) are inside the ~1 s budget.** French 1153, German 1166, Vietnamese 1157, Spanish 1216,
+  and Japanese at its own ~26-character band 1146 — all over.
+- **Why the aggregate RTF could not have caught this:** RTF is flat across languages (0.229-0.281,
+  Phase 1), but *characters per second of audio* is not — Latin runs ~16-20 ms/char and CJK
+  ~36-50. A single aggregate necessarily averages the two into a number correct for neither.
+  Spanish, not English, sets the Latin bound at ~20 ms/char.
+- **Now fixed** by the script-aware threshold (Latin 50 / CJK 22) in `src/lib/engines.ts`.
+
+### The threshold is an Apple Silicon upper bound and no GUI run has confirmed it
+
+- Every figure comes from a headless `cargo test` probe on an M2 Ultra. The probe drives the real
+  `synthesize_streaming_audio` through a real `tauri::ipc::Channel`, so it covers the whole
+  backend cost (inference + WAV + base64 + JSON serialization), but **not** the webview hop, the
+  JS base64 decode, `decodeAudioData`, or `AudioContext` scheduling.
+- **No safety margin was subtracted, deliberately** — the ~500 ms floor scales with the hardware
+  too, so padding downward cannot make the budget reachable on a slow machine and would only cost
+  Latin prosody on a fast one.
+- **Owner:** plan 02-14's manual pass. D-31 puts Windows in scope, and Windows is the platform
+  most likely to fall outside the budget. If it does, the honest fix is a per-platform or
+  runtime-calibrated threshold, not a re-guess on Apple Silicon.
+
+### `[stream-latency]` instrumentation ships in the release build
+
+`synthesize_streaming_audio` now emits two `eprintln!` lines per chunk. This is deliberate — it
+matches the existing diagnostic style in `offline.rs` / `supertonic.rs`, costs a stderr write on a
+path that just spent ~900 ms in inference, and the `[stream-latency]` prefix makes it filterable.
+Worth a second look only if a future plan introduces structured logging or an end-user log file,
+where the prefix would want to become a log target instead.
