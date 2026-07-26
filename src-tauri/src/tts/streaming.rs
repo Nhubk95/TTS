@@ -131,6 +131,13 @@ pub async fn synthesize_streaming_audio(
     let sentences = split_into_sentences(&normalized);
     let total_sentences = sentences.len() as u32;
 
+    // D-16 instrumentation. Started BEFORE `spawn_blocking` so the reported
+    // `first_chunk_ms` includes the blocking-pool hop the real Play path pays,
+    // not just the generate call. Shipped deliberately: it is `eprintln!` to
+    // stderr, matching the diagnostic style already used across `offline.rs` /
+    // `supertonic.rs`, and the `[stream-latency]` prefix makes it filterable.
+    let t_start = std::time::Instant::now();
+
     spawn_blocking(move || {
         // A poisoned lock must not strand the engine — recover the guard rather
         // than failing (matches every other lock site on the slot).
@@ -153,7 +160,12 @@ pub async fn synthesize_streaming_audio(
                 break;
             }
 
+            // Counted in `chars()`, not bytes — the threshold D-16 sets is a
+            // character count and CJK is 3 bytes per character.
+            let chars = sentence.text.chars().count();
+
             // Generate audio for this single sentence
+            let t_gen = std::time::Instant::now();
             let audio = match engine.generate_with_config(
                 &sentence.text,
                 &gen_config,
@@ -165,6 +177,7 @@ pub async fn synthesize_streaming_audio(
                     continue;
                 }
             };
+            let gen_ms = t_gen.elapsed().as_millis();
 
             let samples = audio.samples();
             if samples.is_empty() {
@@ -184,6 +197,31 @@ pub async fn synthesize_streaming_audio(
                 silence_ms: sentence.silence_ms,
             });
             chunk_index += 1;
+
+            // D-16: time-to-first-audio is the number the streaming threshold is
+            // chosen against, so it gets its own line with the inputs that
+            // explain it. `chunk_index` was incremented just above, so `== 1`
+            // is "the first chunk has just been sent".
+            if chunk_index == 1 {
+                eprintln!(
+                    "[stream-latency] first_chunk_ms={} sentence_chars={} total_sentences={} sid={} num_steps={}",
+                    t_start.elapsed().as_millis(),
+                    chars,
+                    total_sentences,
+                    gen_config.sid,
+                    gen_config.num_steps,
+                );
+            }
+
+            // One line per chunk so the whole paragraph's shape is visible, not
+            // just its opening.
+            eprintln!(
+                "[stream-latency] chunk={} chars={} gen_ms={} cumulative_ms={}",
+                chunk_index - 1,
+                chars,
+                gen_ms,
+                t_start.elapsed().as_millis(),
+            );
         }
 
         // Total failure must not look like success. Without this guard, every
