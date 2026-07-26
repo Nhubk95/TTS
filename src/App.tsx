@@ -8,6 +8,8 @@ import { SpeedSelector } from "@/components/SpeedSelector";
 import { VoiceSelector } from "@/components/VoiceSelector";
 import { EngineSelector } from "@/components/EngineSelector";
 import { QualityIndicator } from "@/components/QualityIndicator";
+import { DownloadIndicator } from "@/components/DownloadIndicator";
+import { ModelManagerDialog } from "@/components/ModelManagerDialog";
 import { useSettings } from "@/hooks/useSettings";
 
 function App() {
@@ -16,8 +18,9 @@ function App() {
 
   return (
     <div className="relative flex h-screen w-screen flex-col bg-white overflow-hidden">
-      {/* Settings gear - top right */}
-      <div className="absolute right-4 top-4 z-20">
+      {/* Background download pill + settings gear - top right */}
+      <div className="absolute right-4 top-4 z-20 flex items-center gap-2">
+        <DownloadIndicator />
         <SettingsGear />
       </div>
 
@@ -51,6 +54,7 @@ function App() {
 
       {/* Dialogs */}
       <SettingsDialog />
+      <ModelManagerDialog />
       <ApiKeyPrompt />
       <Toaster position="top-center" richColors />
       

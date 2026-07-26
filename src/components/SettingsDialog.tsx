@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import { useAppStore } from "@/stores/appStore";
 import { useSettings } from "@/hooks/useSettings";
 import { testApiKey, tauriGetVoices } from "@/lib/tauri";
+import type { ModelStatusInfo } from "@/lib/tauri";
+import { modelManager, formatMb, percentOf } from "@/lib/modelManager";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -42,6 +44,27 @@ export function SettingsDialog() {
   const removeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [loaded, setLoaded] = useState(false);
 
+  // --- Offline models (D-25, D-26) ---
+  const [modelStatusInfo, setModelStatusInfo] = useState<ModelStatusInfo | null>(
+    null
+  );
+  const [modelRemoveState, setModelRemoveState] = useState<"idle" | "confirming">(
+    "idle"
+  );
+  const modelRemoveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const downloadState = useAppStore((s) => s.downloadState);
+  const downloadedBytes = useAppStore((s) => s.downloadedBytes);
+  const totalBytes = useAppStore((s) => s.totalBytes);
+  const setShowModelManager = useAppStore((s) => s.setShowModelManager);
+
+  const refreshModelStatus = useCallback(async () => {
+    try {
+      setModelStatusInfo(await modelManager.refreshStatus());
+    } catch (error) {
+      console.error("[SettingsDialog] model status failed", error);
+    }
+  }, []);
+
   const handleOpenChange = useCallback(
     async (open: boolean) => {
       if (open && !loaded) {
@@ -51,18 +74,27 @@ export function SettingsDialog() {
         }
         setLoaded(true);
       }
+      if (open) {
+        // UI-SPEC: the size on disk is computed at open, not cached across sessions.
+        void refreshModelStatus();
+      }
       if (!open) {
         setTestStatus("idle");
         setRemoveState("idle");
+        setModelRemoveState("idle");
         setLoaded(false);
         if (removeTimerRef.current) {
           clearTimeout(removeTimerRef.current);
           removeTimerRef.current = null;
         }
+        if (modelRemoveTimerRef.current) {
+          clearTimeout(modelRemoveTimerRef.current);
+          modelRemoveTimerRef.current = null;
+        }
       }
       setShowSettings(open);
     },
-    [getApiKey, loaded, setShowSettings]
+    [getApiKey, loaded, refreshModelStatus, setShowSettings]
   );
 
   const handleTest = useCallback(async () => {
@@ -102,6 +134,56 @@ export function SettingsDialog() {
       toast.success("API key removed");
     }
   }, [removeState, deleteApiKey, setCachedVoicesList]);
+
+  const downloadRunning =
+    downloadState === "downloading" ||
+    downloadState === "verifying" ||
+    downloadState === "installing";
+  const modelInstalled = modelStatusInfo?.state === "installed";
+  const modelDiskBytes =
+    modelStatusInfo?.bytesOnDisk || modelStatusInfo?.extractedBytes || 0;
+
+  const modelSubLine = downloadRunning
+    ? `Downloading · ${percentOf(downloadedBytes, totalBytes)}%`
+    : modelInstalled
+      ? `${formatMb(modelStatusInfo.bytesOnDisk)} MB on disk`
+      : "Not downloaded";
+
+  // D-26, verbatim. Held as one string so the sentence cannot be split by JSX wrapping.
+  const modelRemoveCopy = `Remove Supertonic? Frees ~${formatMb(modelDiskBytes)} MB — you'll need to download it again`;
+
+  /**
+   * D-26's two-step confirm, reusing this file's existing `removeState` pattern rather
+   * than introducing a modal confirm. The second press also moves the selector to Kokoro,
+   * because removing the model the app is currently pointed at must not leave it pointed
+   * at nothing.
+   */
+  const handleModelRemove = useCallback(async () => {
+    if (modelRemoveState === "idle") {
+      setModelRemoveState("confirming");
+      modelRemoveTimerRef.current = setTimeout(() => {
+        setModelRemoveState("idle");
+        modelRemoveTimerRef.current = null;
+      }, 3000);
+      return;
+    }
+
+    if (modelRemoveTimerRef.current) {
+      clearTimeout(modelRemoveTimerRef.current);
+      modelRemoveTimerRef.current = null;
+    }
+    setModelRemoveState("idle");
+
+    try {
+      await modelManager.remove();
+      useAppStore.getState().setEngine("kokoro");
+      toast.success("Supertonic removed");
+    } catch (error) {
+      console.error("[SettingsDialog] model removal failed", error);
+      toast.error("Could not remove Supertonic — try again");
+    }
+    await refreshModelStatus();
+  }, [modelRemoveState, refreshModelStatus]);
 
   const handleUpdateVoices = async () => {
     setFetchingVoices(true);
@@ -185,6 +267,46 @@ export function SettingsDialog() {
               {removeState === "idle" ? "Remove Key" : "Confirm Remove?"}
             </Button>
           </div>
+        </div>
+
+        {/*
+          D-25. Kokoro is deliberately absent: it is bundled in v1.1, so it has nothing to
+          download or remove. Its on-demand path is SUPER-FUTURE-04.
+        */}
+        <div className="border-t border-border pt-4 mt-4">
+          <h3 className="text-sm font-medium">Offline models</h3>
+          <div className="mt-3 flex items-center justify-between">
+            <div className="flex flex-col">
+              <span className="text-sm">Supertonic 3</span>
+              <span className="text-xs text-muted-foreground">{modelSubLine}</span>
+            </div>
+            {modelInstalled ? (
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={downloadRunning}
+                onClick={handleModelRemove}
+              >
+                {modelRemoveState === "idle" ? "Remove" : "Confirm remove?"}
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                disabled={downloadRunning}
+                onClick={() => {
+                  // One entry point: Settings hands off to the same Model Manager the
+                  // first-run selection opens (D-13).
+                  setShowSettings(false);
+                  setShowModelManager(true);
+                }}
+              >
+                Download
+              </Button>
+            )}
+          </div>
+          {modelRemoveState === "confirming" && (
+            <p className="mt-2 text-sm text-destructive">{modelRemoveCopy}</p>
+          )}
         </div>
       </DialogContent>
     </Dialog>
