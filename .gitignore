@@ -39,3 +39,4 @@ src-tauri/models/
 # Local agent instructions / planning handoff (machine-specific)
 CLAUDE.md
 .planning/HANDOFF.json
+AGENTS.md
