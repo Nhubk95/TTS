@@ -31,3 +31,11 @@ src-tauri/models/
 *.njsproj
 *.sln
 *.sw?
+
+# Claude Code worktrees — tracked as a bare gitlink with no .gitmodules,
+# which breaks `git clone`
+.claude/worktrees/
+
+# Local agent instructions / planning handoff (machine-specific)
+CLAUDE.md
+.planning/HANDOFF.json
